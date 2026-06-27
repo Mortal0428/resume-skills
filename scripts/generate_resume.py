@@ -1,0 +1,811 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Resume Optimizer v2.0 - Theme Switcher + Inline Edit + Photo"""
+import json, os, sys, base64, html as html_mod, datetime
+
+def _enc():
+    for s in (sys.stdout, sys.stderr):
+        r = getattr(s, "reconfigure", None)
+        if callable(r):
+            try: r(encoding="utf-8", errors="replace")
+            except: pass
+_enc()
+
+def read_pdf(fp):
+    try:
+        import fitz
+        doc = fitz.open(fp)
+        txt = "\n".join(p.get_text() for p in doc)
+        doc.close()
+        return txt.strip()
+    except: return ""
+
+def read_docx(fp):
+    try:
+        from docx import Document
+        doc = Document(fp)
+        parts = [p.text for p in doc.paragraphs if p.text.strip()]
+        for tb in doc.tables:
+            for row in tb.rows:
+                for cell in row.cells:
+                    if cell.text.strip(): parts.append(cell.text.strip())
+        return "\n".join(parts).strip()
+    except: return ""
+
+def read_txt(fp):
+    for enc in ("utf-8","gbk","gb2312","latin-1"):
+        try:
+            with open(fp,"r",encoding=enc) as f: return f.read().strip()
+        except: continue
+    return ""
+
+def extract_docx_photo(fp):
+    try:
+        from docx import Document
+        doc = Document(fp)
+        for rel in doc.part.rels.values():
+            if "image" in rel.reltype:
+                img = rel.target_part.blob
+                ct = rel.target_part.content_type
+                ext = ct.split("/")[-1]
+                mime = "image/jpeg" if ext in ("jpeg","jpg") else "image/" + ext
+                b64 = base64.b64encode(img).decode("ascii")
+                return "data:" + mime + ";base64," + b64
+    except: pass
+    return ""
+
+def read_resume(fp):
+    if not os.path.isfile(fp): return {"error": "File not found: " + fp}
+    ext = os.path.splitext(fp)[1].lower()
+    readers = {".pdf": read_pdf, ".docx": read_docx, ".txt": read_txt, ".text": read_txt, ".md": read_txt}
+    if ext not in readers: return {"error": "Unsupported: " + ext}
+    text = readers[ext](fp)
+    if not text: return {"error": "Empty or unreadable"}
+    result = {"status":"success","file_path":fp,"file_type":ext,"text":text,"char_count":len(text)}
+    if ext == ".docx":
+        photo = extract_docx_photo(fp)
+        if photo: result["photo_b64"] = photo
+    return result
+
+def _timestamp():
+    return datetime.datetime.now().strftime("%Y%m%d_%H%M")
+
+# --- HTML Builder ---
+def _esc(t): return html_mod.escape(str(t)) if t else ""
+
+def _build_header(d):
+    name = _esc(d.get("name",""))
+    phone = _esc(d.get("phone",""))
+    email = _esc(d.get("email",""))
+    obj = _esc(d.get("objective",""))
+    photo = d.get("photo","") or d.get("photo_b64","")
+    contact = []
+    if phone: contact.append('<span class="c-label">电话</span>' + phone)
+    if email: contact.append('<span class="c-label">邮箱</span>' + email)
+    if obj: contact.append('<span class="c-label">求职意向</span>' + obj)
+    ch = " | ".join(contact)
+    ph = ""
+    if photo: ph = '<img class="resume-photo" src="' + photo + '" alt="photo">'
+    return '<div class="header"><div class="header-left"><h1 class="editable" contenteditable="true">' + name + '</h1><div class="header-contact">' + ch + '</div></div>' + ph + '</div>'
+
+def _build_edu(edu):
+    if not edu: return ""
+    items = edu if isinstance(edu, list) else [edu]
+    rows = []
+    for e in items:
+        school = _esc(e.get("school",""))
+        major = _esc(e.get("major",""))
+        degree = _esc(e.get("degree",""))
+        period = _esc(e.get("period",""))
+        courses = e.get("courses",[])
+        honors = e.get("honors","")
+        detail = " | ".join(p for p in [major, degree] if p)
+        ch = ""
+        if courses:
+            ch = '<div class="edu-courses">\u25cf 主修课程：' + _esc("、".join(courses)) + '</div>'
+        hh = ""
+        if honors:
+            hh = '<div class="edu-courses">\u25cf 奖项荣誉：' + _esc(honors) + '</div>'
+        rows.append('<div class="edu-row"><div class="edu-left"><span class="edu-school editable" contenteditable="true">' + school + '</span><span class="edu-detail editable" contenteditable="true">' + detail + '</span></div><span class="edu-date editable" contenteditable="true">' + period + '</span></div>' + ch + hh)
+    return '<div class="section"><h2 class="section-title">教育背景</h2>' + "".join(rows) + '</div>'
+
+def _build_exp(exps):
+    if not exps: return ""
+    sections = {}
+    for item in exps:
+        sec = item.get("section","经历")
+        sections.setdefault(sec,[]).append(item)
+    parts = []
+    for sec_name, items in sections.items():
+        rows = []
+        for it in items:
+            company = _esc(it.get("company",""))
+            role = _esc(it.get("role","") or it.get("title",""))
+            period = _esc(it.get("period",""))
+            bullets = it.get("bullets",[])
+            if not bullets:
+                for k,lb in [("situation","背景"),("task","职责"),("action","行动"),("result","成果")]:
+                    v = it.get(k,"")
+                    if v: bullets.append({"label":lb,"text":v})
+            bl = ""
+            for b in bullets:
+                lb = _esc(b.get("label",""))
+                bt = _esc(b.get("text",""))
+                if lb and bt:
+                    bl += '<li><strong class="editable" contenteditable="true">' + lb + '\uff1a</strong><span class="editable" contenteditable="true">' + bt + '</span></li>'
+                elif bt:
+                    bl += '<li><span class="editable" contenteditable="true">' + bt + '</span></li>'
+            rows.append('<div class="exp-block"><div class="exp-header"><span class="exp-company editable" contenteditable="true">' + company + '</span><span class="exp-role editable" contenteditable="true">' + role + '</span><span class="exp-date editable" contenteditable="true">' + period + '</span></div><ul class="bullet-list">' + bl + '</ul></div>')
+        parts.append('<div class="section"><h2 class="section-title">' + _esc(sec_name) + '</h2>' + "".join(rows) + '</div>')
+    return "".join(parts)
+
+def _build_skills(skills):
+    if not skills: return ""
+    rows = []
+    for s in skills:
+        lb = _esc(s.get("label",""))
+        tx = _esc(s.get("text",""))
+        if lb and tx:
+            rows.append('<div class="skill-item"><strong class="editable" contenteditable="true">' + lb + '\uff1a</strong><span class="editable" contenteditable="true">' + tx + '</span></div>')
+        elif tx:
+            rows.append('<div class="skill-item"><span class="editable" contenteditable="true">' + tx + '</span></div>')
+    return '<div class="section"><h2 class="section-title">专业技能</h2>' + "".join(rows) + '</div>'
+
+def _build_self_eval(text):
+    if not text: return ""
+    return '<div class="section"><h2 class="section-title">自我评价</h2><p class="self-eval editable" contenteditable="true">' + _esc(text) + '</p></div>'
+
+# --- Theme CSS ---
+SIMPLE_CSS = "body{background:#f0f0f0}.resume{background:#fff;max-width:210mm;margin:20px auto;padding:18mm 20mm 14mm;box-shadow:0 1px 6px rgba(0,0,0,.08)}.header{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:10px;border-bottom:2px solid #2c3e50;margin-bottom:14px}.header h1{font-size:22px;font-weight:700;color:#1a1a1a;letter-spacing:1px;margin-bottom:4px}.header-contact{font-size:12px;color:#555;line-height:1.8}.c-label{color:#888;margin-right:4px}.section-title{font-size:14px;font-weight:700;color:#2c3e50;border-bottom:1px solid #ddd;padding-bottom:3px;margin:14px 0 8px}.edu-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;font-size:13px}.edu-left{display:flex;align-items:baseline;gap:6px}.edu-school{font-weight:700}.edu-detail{color:#555}.edu-date{color:#888;font-size:12px;white-space:nowrap}.edu-courses{font-size:12px;color:#666;margin:2px 0 6px;line-height:1.6}.exp-header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}.exp-company{font-weight:700;font-size:13px}.exp-role{color:#555;font-size:13px;margin-left:8px}.exp-date{color:#888;font-size:12px;white-space:nowrap}.bullet-list{margin:0;padding-left:14px}.bullet-list li{font-size:12.5px;line-height:1.6;color:#444;margin-bottom:2px}.skill-item{font-size:12.5px;line-height:1.6;color:#444;margin-bottom:2px;padding-left:14px}.self-eval{font-size:12.5px;line-height:1.6;color:#444}.resume-photo{width:108px;height:144px;object-fit:cover;border-radius:4px;border:1px solid #ddd;flex-shrink:0}"
+
+BUSINESS_CSS = "body{background:#f5f5f0}.resume{background:#fff;max-width:210mm;margin:20px auto;padding:16mm 18mm 12mm;box-shadow:0 1px 6px rgba(0,0,0,.08);font-size:12px}.header{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:8px;border-bottom:2.5px solid #1a3a5c;margin-bottom:10px}.header h1{font-size:20px;font-weight:700;color:#1a3a5c;letter-spacing:.5px;margin-bottom:3px}.header-contact{font-size:11.5px;color:#555;line-height:1.7}.c-label{color:#1a3a5c;font-weight:600;margin-right:3px}.section-title{font-size:13px;font-weight:700;color:#1a3a5c;border-bottom:1.5px solid #1a3a5c;padding-bottom:2px;margin:10px 0 6px;letter-spacing:.5px}.edu-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1px;font-size:12px}.edu-left{display:flex;align-items:baseline;gap:5px}.edu-school{font-weight:700;color:#1a3a5c}.edu-detail{color:#444}.edu-date{color:#666;font-size:11px;white-space:nowrap}.edu-courses{font-size:11px;color:#666;margin:1px 0 4px;line-height:1.5}.exp-header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px}.exp-company{font-weight:700;font-size:12px;color:#1a3a5c}.exp-role{color:#555;font-size:12px;margin-left:6px}.exp-date{color:#666;font-size:11px;white-space:nowrap}.bullet-list{margin:0;padding-left:12px}.bullet-list li{font-size:11.5px;line-height:1.55;color:#333;margin-bottom:1px}.skill-item{font-size:11.5px;line-height:1.55;color:#333;margin-bottom:1px;padding-left:12px}.self-eval{font-size:11.5px;line-height:1.55;color:#333}.resume-photo{width:100px;height:133px;object-fit:cover;border-radius:2px;border:1px solid #ccc;flex-shrink:0}"
+
+TECH_CSS = "body{background:#eef2f7}.resume{background:#fff;max-width:210mm;margin:20px auto;padding:18mm 20mm 14mm;box-shadow:0 2px 12px rgba(0,0,0,.06)}.header{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:10px;border-bottom:2px solid #3b82f6;margin-bottom:14px}.header h1{font-size:22px;font-weight:700;color:#1e293b;letter-spacing:.5px;margin-bottom:4px}.header-contact{font-size:12px;color:#64748b;line-height:1.8}.c-label{color:#3b82f6;font-weight:600;margin-right:4px}.section-title{font-size:14px;font-weight:700;color:#3b82f6;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:14px 0 8px}.edu-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;font-size:13px}.edu-left{display:flex;align-items:baseline;gap:6px}.edu-school{font-weight:700;color:#1e293b}.edu-detail{color:#475569}.edu-date{color:#94a3b8;font-size:12px;white-space:nowrap}.edu-courses{font-size:12px;color:#64748b;margin:2px 0 6px;line-height:1.6}.exp-header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}.exp-company{font-weight:700;font-size:13px;color:#1e293b}.exp-role{color:#3b82f6;font-size:13px;margin-left:8px}.exp-date{color:#94a3b8;font-size:12px;white-space:nowrap}.bullet-list{margin:0;padding-left:14px}.bullet-list li{font-size:12.5px;line-height:1.6;color:#334155;margin-bottom:2px}.bullet-list li strong{color:#3b82f6}.skill-item{font-size:12.5px;line-height:1.6;color:#334155;margin-bottom:2px;padding-left:14px}.skill-item strong{color:#3b82f6}.self-eval{font-size:12.5px;line-height:1.6;color:#334155}.resume-photo{width:108px;height:144px;object-fit:cover;border-radius:6px;border:2px solid #3b82f6;flex-shrink:0}"
+
+THEME_MAP = {"simple": SIMPLE_CSS, "business": BUSINESS_CSS, "tech": TECH_CSS}
+
+# --- HTML Template (built with .replace() to avoid .format() / CSS brace conflicts) ---
+
+HTML_HEAD = (
+    '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
+    '<meta name="viewport" content="width=device-width,initial-scale=1.0">'
+    '<title>{name} - Resume</title>'
+    '<style>*{margin:0;padding:0;box-sizing:border-box}'
+    'body{font-family:"PingFang SC","Microsoft YaHei","Source Han Sans SC",sans-serif;color:#333;line-height:1.55;font-size:13px}'
+    '.editable:hover{outline:1px dashed rgba(59,130,246,.4);outline-offset:2px;cursor:text}'
+    '.editable:focus{outline:2px solid #3b82f6;outline-offset:2px;background:rgba(59,130,246,.03)}'
+    '.toolbar{position:fixed;top:0;left:0;right:0;z-index:1000;background:#1e293b;padding:8px 20px;display:flex;align-items:center;gap:10px;box-shadow:0 2px 8px rgba(0,0,0,.2)}'
+    '.toolbar .brand{color:#fff;font-weight:700;font-size:14px;margin-right:12px}'
+    '.toolbar button{background:#334155;color:#e2e8f0;border:none;padding:6px 14px;border-radius:4px;cursor:pointer;font-size:12px;transition:all .2s}'
+    '.toolbar button:hover{background:#475569}'
+    '.toolbar button.active{background:#3b82f6;color:#fff}'
+    '.toolbar .spacer{flex:1}'
+    '.toolbar .save-btn{background:#10b981;color:#fff;font-weight:600}'
+    '.toolbar .save-btn:hover{background:#059669}'
+    '.toolbar .print-btn{background:#6366f1;color:#fff}'
+    '.toolbar .print-btn:hover{background:#4f46e5}'
+    '@media print{.toolbar{display:none!important}body{background:#fff}.resume{margin:0;box-shadow:none;max-width:none}.editable{outline:none!important}}'
+    '{CSS_PLACEHOLDER}</style></head><body>'
+    '<div class="toolbar">'
+    '<span class="brand">Resume Editor</span>'
+    '<button onclick="setTheme(\'simple\')" id="btn-simple">\u7b80\u7ea6\u98ce</button>'
+    '<button onclick="setTheme(\'business\')" id="btn-business">\u5546\u52a1\u98ce</button>'
+    '<button onclick="setTheme(\'tech\')" id="btn-tech">\u79d1\u6280\u98ce</button>'
+    '<span class="spacer"></span>'
+    '<button class="save-btn" onclick="saveHTML()">\u4fdd\u5b58\u4fee\u6539</button>'
+    '<button class="print-btn" onclick="window.print()">\u6253\u5370/\u5bfc\u51faPDF</button>'
+    '</div>'
+    '<div class="resume" style="margin-top:50px" id="resume">'
+)
+
+HTML_TAIL = (
+    '</div><script>'
+    'var currentTheme="{THEME}";'
+    'function setTheme(n){document.body.className="theme-"+n;currentTheme=n;'
+    'document.querySelectorAll(".toolbar button").forEach(function(b){'
+    'if(b.id&&b.id.startsWith("btn-"))b.classList.toggle("active",b.id==="btn-"+n)});'
+    'localStorage.setItem("resume-theme",n)}'
+    'function saveHTML(){'
+    'var h="<!DOCTYPE html>\n"+document.documentElement.outerHTML;'
+    'var blob=new Blob([h],{type:"text/html;charset=utf-8"});'
+    'var a=document.createElement("a");a.href=URL.createObjectURL(blob);'
+    'a.download="{NAME}_resume.html";a.click();URL.revokeObjectURL(a.href)}'
+    'var saved=localStorage.getItem("resume-theme");'
+    'if(saved)setTheme(saved);else setTheme("{THEME}");'
+    '</script></body></html>'
+)
+
+def generate_html(data, theme="simple"):
+    css = THEME_MAP.get(theme, SIMPLE_CSS)
+    name = _esc(data.get("name", "Resume"))
+    html = HTML_HEAD.replace("{CSS_PLACEHOLDER}", css).replace("{name}", name)
+    html += _build_header(data)
+    html += _build_edu(data.get("education", {}))
+    html += _build_exp(data.get("experience", []))
+    html += _build_skills(data.get("skills", []))
+    html += _build_self_eval(data.get("self_evaluation", ""))
+    html += HTML_TAIL.replace("{THEME}", theme).replace("{NAME}", name)
+    return html
+
+# --- CLI ---
+
+# --- Compare Command ---
+def _parse_raw_sections(text, order):
+    sections = {}
+    lines = text.split('\n')
+    current = None
+    buf = []
+    for line in lines:
+        stripped = line.strip()
+        matched = False
+        for h in order:
+            if h in stripped and len(stripped) < 20:
+                if current:
+                    sections[current] = buf
+                current = h
+                buf = []
+                matched = True
+                break
+        if not matched and current:
+            if stripped:
+                buf.append(stripped)
+    if current:
+        sections[current] = buf
+    return sections
+
+def _extract_opt_sections(data):
+    sections = {}
+    edu = data.get("education",[])
+    if isinstance(edu, dict): edu = [edu]
+    edu_lines = []
+    for e in edu:
+        s = e.get("school","")
+        m = e.get("major","")
+        d = e.get("degree","")
+        p = e.get("period","")
+        edu_lines.append("%s | %s | %s | %s" % (s,m,d,p))
+        courses = e.get("courses",[])
+        if courses:
+            edu_lines.append(", ".join(courses))
+        honors = e.get("honors","")
+        if honors:
+            edu_lines.append(honors)
+    sections["\u6559\u80b2\u80cc\u666f"] = edu_lines
+    for exp_type in ["\u5b9e\u4e60\u7ecf\u5386","\u9879\u76ee\u7ecf\u5386"]:
+        exp_lines = []
+        for item in data.get("experience",[]):
+            if item.get("section","") == exp_type:
+                c_val = item.get("company","")
+                r = item.get("role","") or item.get("title","")
+                p = item.get("period","")
+                exp_lines.append("%s | %s | %s" % (c_val,r,p))
+                for b in item.get("bullets",[]):
+                    lb = b.get("label","")
+                    tx = b.get("text","")
+                    if lb and tx:
+                        exp_lines.append("%s: %s" % (lb,tx))
+                    elif tx:
+                        exp_lines.append(tx)
+        if exp_lines:
+            sections[exp_type] = exp_lines
+    skills = data.get("skills",[])
+    sk_lines = []
+    for s in skills:
+        lb = s.get("label","")
+        tx = s.get("text","")
+        if lb and tx:
+            sk_lines.append("%s: %s" % (lb,tx))
+        elif tx:
+            sk_lines.append(tx)
+    if sk_lines:
+        sections["\u6280\u80fd\u7279\u957f"] = sk_lines
+    se = data.get("self_evaluation","")
+    if se:
+        sections["\u81ea\u6211\u8bc4\u4ef7"] = [se]
+    return sections
+
+def generate_comparison(raw_text, optimized_data, name):
+    order = ["\u6559\u80b2\u80cc\u666f","\u5b9e\u4e60\u7ecf\u5386","\u9879\u76ee\u7ecf\u5386","\u6280\u80fd\u7279\u957f","\u81ea\u6211\u8bc4\u4ef7"]
+    raw_sec = _parse_raw_sections(raw_text, order)
+    opt_sec = _extract_opt_sections(optimized_data)
+    del_c = mod_c = add_c = same_c = 0
+    rows = ""
+    for section in order:
+        orig = raw_sec.get(section, [])
+        opt = opt_sec.get(section, [])
+        if not orig and not opt:
+            continue
+        rows += '<tr class="section-header"><td colspan="2">' + html_mod.escape(section) + '</td></tr>\n'
+        max_len = max(len(orig), len(opt))
+        for i in range(max_len):
+            o = orig[i] if i < len(orig) else ""
+            n = opt[i] if i < len(opt) else ""
+            if not o and n:
+                cls = "add"; add_c += 1
+            elif o and not n:
+                cls = "del"; del_c += 1
+            elif o == n:
+                cls = ""; same_c += 1
+            else:
+                cls = "mod"; mod_c += 1
+            rows += '<tr><td class="' + cls + '">' + html_mod.escape(o) + '</td><td class="' + cls + '">' + html_mod.escape(n) + '</td></tr>\n'
+    total = del_c + mod_c + add_c + same_c
+    h = '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n'
+    h += '<title>' + name + ' - \u7b80\u5386\u4fee\u6539\u5bf9\u6bd4</title>\n<style>\n'
+    h += 'body{font-family:"Microsoft YaHei",sans-serif;margin:0;padding:20px;background:#f5f5f5}\n'
+    h += '.container{max-width:1400px;margin:0 auto}\n'
+    h += 'h1{text-align:center;color:#333;margin-bottom:10px;font-size:22px}\n'
+    h += '.legend{text-align:center;margin-bottom:20px;font-size:14px}\n'
+    h += '.legend span{margin:0 12px;padding:4px 12px;border-radius:3px;font-weight:600;display:inline-block}\n'
+    h += '.legend .del{background:#ffe0e0;color:#c0392b}\n'
+    h += '.legend .mod{background:#fff3cd;color:#856404}\n'
+    h += '.legend .add{background:#d4edda;color:#155724}\n'
+    h += '.legend .same{background:#f0f0f0;color:#666}\n'
+    h += '.diff-table{width:100%;border-collapse:collapse;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.1)}\n'
+    h += '.diff-table th{background:#2c3e50;color:#fff;padding:10px;font-size:14px;text-align:left}\n'
+    h += '.diff-table td{padding:8px 12px;border-bottom:1px solid #eee;font-size:13px;vertical-align:top;line-height:1.6}\n'
+    h += '.diff-table tr.section-header td{background:#ecf0f1;font-weight:700;font-size:14px;color:#2c3e50}\n'
+    h += '.del{background:#ffe0e0}.mod{background:#fff3cd}.add{background:#d4edda}\n'
+    h += '.stats{text-align:center;margin-top:16px;font-size:13px;color:#666}\n'
+    h += '.note{text-align:center;margin-top:8px;font-size:12px;color:#999}\n'
+    h += '</style>\n</head>\n<body>\n<div class="container">\n'
+    h += '<h1>' + name + ' - \u7b80\u5386\u4fee\u6539\u5bf9\u6bd4</h1>\n'
+    h += '<div class="legend"><span class="del">\u5220\u9664\u5185\u5bb9</span><span class="mod">\u4fee\u6539\u5185\u5bb9</span><span class="add">\u65b0\u589e\u5185\u5bb9</span><span class="same">\u672a\u53d8\u5316</span></div>\n'
+    h += '<table class="diff-table"><thead><tr><th width="48%">\u539f\u7248\uff08\u4f18\u5316\u524d\uff09</th><th width="48%">\u4f18\u5316\u7248\uff08\u4f18\u5316\u540e\uff09</th></tr></thead>\n'
+    h += '<tbody>\n' + rows + '</tbody>\n</table>\n'
+    h += '<div class="stats">\u5171\u5bf9\u6bd4 ' + str(total) + ' \u4e2a\u6761\u76ee\uff0c' + str(mod_c) + ' \u5904\u4fee\u6539\uff0c' + str(add_c) + ' \u5904\u65b0\u589e\uff0c' + str(del_c) + ' \u5904\u5220\u9664\uff0c' + str(same_c) + ' \u5904\u672a\u53d8\u5316</div>\n'
+    h += '</div>\n</body>\n</html>'
+    return h
+
+# --- Docx Command ---
+def generate_docx(data, output_path):
+    try:
+        from docx import Document
+        from docx.shared import Pt, Inches, Cm, RGBColor
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from docx.enum.table import WD_TABLE_ALIGNMENT
+    except ImportError:
+        return {"error": "python-docx not installed. Run: pip install python-docx"}
+    doc = Document()
+    style = doc.styles['Normal']
+    style.font.name = 'Microsoft YaHei'
+    style.font.size = Pt(10.5)
+    style.paragraph_format.space_after = Pt(2)
+    style.paragraph_format.line_spacing = 1.15
+    # Name
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = p.add_run(data.get("name",""))
+    run.bold = True
+    run.font.size = Pt(18)
+    # Contact
+    contact_parts = []
+    if data.get("phone"): contact_parts.append(data["phone"])
+    if data.get("email"): contact_parts.append(data["email"])
+    if data.get("objective"): contact_parts.append(data["objective"])
+    if contact_parts:
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = p.add_run(" | ".join(contact_parts))
+        run.font.size = Pt(9)
+        run.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
+    # Education
+    edu = data.get("education",[])
+    if isinstance(edu, dict): edu = [edu]
+    if edu:
+        p = doc.add_paragraph()
+        run = p.add_run("\u6559\u80b2\u80cc\u666f")
+        run.bold = True
+        run.font.size = Pt(12)
+        run.font.color.rgb = RGBColor(0x2c, 0x3e, 0x50)
+        p.paragraph_format.space_before = Pt(8)
+        for e in edu:
+            p = doc.add_paragraph()
+            run = p.add_run(e.get("school","") + "  ")
+            run.bold = True
+            run.font.size = Pt(10.5)
+            detail = " | ".join(x for x in [e.get("major",""), e.get("degree","")] if x)
+            run = p.add_run(detail)
+            run.font.size = Pt(10)
+            p.add_run("    " + e.get("period","")).font.size = Pt(9)
+            courses = e.get("courses",[])
+            if courses:
+                p = doc.add_paragraph()
+                p.paragraph_format.left_indent = Cm(0.5)
+                run = p.add_run("\u25cf \u4e3b\u4fee\u8bfe\u7a0b\uff1a" + "\u3001".join(courses))
+                run.font.size = Pt(9)
+                run.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
+            honors = e.get("honors","")
+            if honors:
+                p = doc.add_paragraph()
+                p.paragraph_format.left_indent = Cm(0.5)
+                run = p.add_run("\u25cf \u5956\u9879\u8363\u8a89\uff1a" + honors)
+                run.font.size = Pt(9)
+                run.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
+    # Experience
+    for item in data.get("experience",[]):
+        sec = item.get("section","")
+        if sec:
+            p = doc.add_paragraph()
+            run = p.add_run(sec)
+            run.bold = True
+            run.font.size = Pt(12)
+            run.font.color.rgb = RGBColor(0x2c, 0x3e, 0x50)
+            p.paragraph_format.space_before = Pt(8)
+            break
+        sec = ""
+    seen_sections = set()
+    for item in data.get("experience",[]):
+        sec = item.get("section","")
+        if sec and sec not in seen_sections:
+            seen_sections.add(sec)
+            p = doc.add_paragraph()
+            run = p.add_run(sec)
+            run.bold = True
+            run.font.size = Pt(12)
+            run.font.color.rgb = RGBColor(0x2c, 0x3e, 0x50)
+            p.paragraph_format.space_before = Pt(8)
+        p = doc.add_paragraph()
+        run = p.add_run(item.get("company","") + "  ")
+        run.bold = True
+        run.font.size = Pt(10.5)
+        role = item.get("role","") or item.get("title","")
+        if role:
+            run = p.add_run(role)
+            run.font.size = Pt(10)
+            run.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
+        p.add_run("    " + item.get("period","")).font.size = Pt(9)
+        for b in item.get("bullets",[]):
+            p = doc.add_paragraph(style='List Bullet')
+            lb = b.get("label","")
+            tx = b.get("text","")
+            if lb and tx:
+                run = p.add_run(lb + "\uff1a")
+                run.bold = True
+                run.font.size = Pt(10)
+                p.add_run(tx).font.size = Pt(10)
+            elif tx:
+                p.add_run(tx).font.size = Pt(10)
+    # Skills
+    skills = data.get("skills",[])
+    if skills:
+        p = doc.add_paragraph()
+        run = p.add_run("\u6280\u80fd\u7279\u957f")
+        run.bold = True
+        run.font.size = Pt(12)
+        run.font.color.rgb = RGBColor(0x2c, 0x3e, 0x50)
+        p.paragraph_format.space_before = Pt(8)
+        for s in skills:
+            p = doc.add_paragraph()
+            lb = s.get("label","")
+            tx = s.get("text","")
+            if lb and tx:
+                run = p.add_run(lb + "\uff1a")
+                run.bold = True
+                run.font.size = Pt(10)
+                p.add_run(tx).font.size = Pt(10)
+            elif tx:
+                p.add_run(tx).font.size = Pt(10)
+    # Self evaluation
+    se = data.get("self_evaluation","")
+    if se:
+        p = doc.add_paragraph()
+        run = p.add_run("\u81ea\u6211\u8bc4\u4ef7")
+        run.bold = True
+        run.font.size = Pt(12)
+        run.font.color.rgb = RGBColor(0x2c, 0x3e, 0x50)
+        p.paragraph_format.space_before = Pt(8)
+        p = doc.add_paragraph()
+        p.add_run(se).font.size = Pt(10)
+    doc.save(output_path)
+    return {"status": "success", "output": os.path.abspath(output_path), "size": os.path.getsize(output_path)}
+
+
+# --- Validate Command ---
+REQUIRED_FIELDS = {
+    "name": "str", "phone": "str", "email": "str", "objective": "str",
+}
+OPTIONAL_FIELDS = {
+    "photo": "str", "photo_b64": "str", "theme": "str",
+    "self_evaluation": "str",
+}
+LIST_FIELDS = {"experience": "list", "skills": "list"}
+EDU_FIELDS = {"education": "dict_or_list"}
+
+def validate_json(data):
+    errors = []
+    warnings = []
+    # Check required fields
+    for field, typ in REQUIRED_FIELDS.items():
+        val = data.get(field, "")
+        if not val or (isinstance(val, str) and not val.strip()):
+            errors.append({"field": field, "issue": "missing or empty", "expected": typ})
+        elif not isinstance(val, str):
+            errors.append({"field": field, "issue": f"expected str, got {type(val).__name__}"})
+    # Check list fields
+    for field, typ in LIST_FIELDS.items():
+        val = data.get(field)
+        if val is None:
+            errors.append({"field": field, "issue": "missing", "expected": typ})
+        elif not isinstance(val, list):
+            errors.append({"field": field, "issue": f"expected list, got {type(val).__name__}"})
+        elif len(val) == 0:
+            warnings.append({"field": field, "issue": "empty list"})
+        else:
+            for i, item in enumerate(val):
+                if not isinstance(item, dict):
+                    errors.append({"field": f"{field}[{i}]", "issue": "expected object"})
+                elif field == "experience":
+                    for req in ("section", "company", "bullets"):
+                        if not item.get(req):
+                            warnings.append({"field": f"{field}[{i}].{req}", "issue": "missing"})
+                    bullets = item.get("bullets", [])
+                    if isinstance(bullets, list):
+                        for j, b in enumerate(bullets):
+                            if isinstance(b, dict) and not b.get("text"):
+                                warnings.append({"field": f"{field}[{i}].bullets[{j}].text", "issue": "empty text"})
+    # Check education
+    edu = data.get("education")
+    if edu is None:
+        errors.append({"field": "education", "issue": "missing"})
+    elif isinstance(edu, dict):
+        for req in ("school", "major", "period"):
+            if not edu.get(req):
+                warnings.append({"field": f"education.{req}", "issue": "missing"})
+    elif isinstance(edu, list):
+        for i, e in enumerate(edu):
+            if isinstance(e, dict):
+                for req in ("school", "major", "period"):
+                    if not e.get(req):
+                        warnings.append({"field": f"education[{i}].{req}", "issue": "missing"})
+    else:
+        errors.append({"field": "education", "issue": f"expected dict or list, got {type(edu).__name__}"})
+    # Check optional fields
+    for field in OPTIONAL_FIELDS:
+        val = data.get(field)
+        if val is not None and isinstance(val, str) and ("\u201c" in val or "\u201d" in val or "\u2018" in val or "\u2019" in val):
+            warnings.append({"field": field, "issue": "contains Chinese quotes, may cause JSON issues"})
+    # Check photo_b64
+    photo_b64 = data.get("photo_b64", "")
+    if photo_b64 and not photo_b64.startswith("data:image"):
+        warnings.append({"field": "photo_b64", "issue": "should start with data:image"})
+    valid = len(errors) == 0
+    return {"valid": valid, "errors": errors, "warnings": warnings}
+
+# --- Auto Command (read → build → compare) ---
+def auto_pipeline(resume_file, output_dir, theme="simple"):
+    results = {"read": None, "validate": None, "build": None, "compare": None}
+    # Step 1: Read
+    r = read_resume(resume_file)
+    results["read"] = r
+    if r.get("error") or r.get("status") != "success":
+        return {"status": "error", "step": "read", "results": results}
+    name = r.get("name", "Resume")
+    # Save raw text
+    ts = _timestamp()
+    raw_path = os.path.join(output_dir, "draft", f"{name}_raw_{ts}.txt")
+    os.makedirs(os.path.dirname(os.path.abspath(raw_path)), exist_ok=True)
+    with open(raw_path, "w", encoding="utf-8") as f:
+        f.write(r.get("text", ""))
+    results["raw_path"] = raw_path
+    return {"status": "success", "step": "read_done", "name": name, "raw_path": raw_path, "results": results}
+
+def build_from_json(json_path, output_dir, theme=None):
+    with open(json_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    # Validate first
+    vr = validate_json(data)
+    if not vr["valid"]:
+        return {"status": "error", "step": "validate", "validation": vr}
+    # Override theme if specified
+    if theme:
+        data["theme"] = theme
+    actual_theme = data.get("theme", "simple")
+    name = data.get("name", "Resume")
+    # Build HTML
+    h = generate_html(data, actual_theme)
+    ts = _timestamp()
+    html_path = os.path.join(output_dir, "final", f"{name}_resume_{actual_theme}_{ts}.html")
+    os.makedirs(os.path.dirname(os.path.abspath(html_path)), exist_ok=True)
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(h)
+    return {"status": "success", "html_path": html_path, "validation": vr, "timestamp": ts}
+
+def compare_from_files(raw_path, json_path, name, output_dir):
+    with open(raw_path, "r", encoding="utf-8") as f:
+        raw_t = f.read()
+    with open(json_path, "r", encoding="utf-8") as f:
+        opt_d = json.load(f)
+    h = generate_comparison(raw_t, opt_d, name)
+    ts = _timestamp()
+    comp_path = os.path.join(output_dir, "final", f"{name}_compare_{ts}.html")
+    os.makedirs(os.path.dirname(os.path.abspath(comp_path)), exist_ok=True)
+    with open(comp_path, "w", encoding="utf-8") as f:
+        f.write(h)
+    return {"status": "success", "compare_path": comp_path, "timestamp": ts}
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(json.dumps({"error": "usage: read|build|compare|docx|validate|auto"}, ensure_ascii=False))
+        return 1
+    cmd = sys.argv[1]
+    if cmd == "read":
+        if len(sys.argv) < 3:
+            print(json.dumps({"error": "provide file"}, ensure_ascii=False))
+            return 1
+        r = read_resume(sys.argv[2])
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0 if r.get("status") == "success" else 1
+    elif cmd == "build":
+        if len(sys.argv) < 4:
+            print(json.dumps({"error": "usage: build <json> <out>"}, ensure_ascii=False))
+            return 1
+        jp, op = sys.argv[2], sys.argv[3]
+        if not os.path.isfile(jp):
+            print(json.dumps({"error": "Not found: " + jp}, ensure_ascii=False))
+            return 1
+        with open(jp, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        theme = data.get("theme", "simple")
+        h = generate_html(data, theme)
+        ts = _timestamp()
+        base, ext = os.path.splitext(op)
+        op = base + "_" + ts + ext
+        os.makedirs(os.path.dirname(os.path.abspath(op)) or "output", exist_ok=True)
+        with open(op, "w", encoding="utf-8") as f:
+            f.write(h)
+        print(json.dumps({"status": "success", "output": os.path.abspath(op), "size": len(h), "timestamp": ts}, ensure_ascii=False, indent=2))
+        return 0
+    elif cmd == "compare":
+        if len(sys.argv) < 5:
+            print(json.dumps({"error": "usage: compare <raw_file> <opt_json> <out_html> <name>"}, ensure_ascii=False))
+            return 1
+        raw_f, opt_f, out_h = sys.argv[2], sys.argv[3], sys.argv[4]
+        nm = sys.argv[5] if len(sys.argv) > 5 else "Resume"
+        with open(raw_f, "r", encoding="utf-8") as f:
+            raw_t = f.read()
+        with open(opt_f, "r", encoding="utf-8") as f:
+            opt_d = json.load(f)
+        h = generate_comparison(raw_t, opt_d, nm)
+        ts2 = _timestamp()
+        base2, ext2 = os.path.splitext(out_h)
+        out_h = base2 + "_" + ts2 + ext2
+        os.makedirs(os.path.dirname(os.path.abspath(out_h)) or "output", exist_ok=True)
+        with open(out_h, "w", encoding="utf-8") as f:
+            f.write(h)
+        print(json.dumps({"status": "success", "output": os.path.abspath(out_h), "size": len(h), "timestamp": ts2}, ensure_ascii=False, indent=2))
+        return 0
+    elif cmd == "docx":
+        if len(sys.argv) < 4:
+            print(json.dumps({"error": "usage: docx <json> <out_docx>"}, ensure_ascii=False))
+            return 1
+        jp, op = sys.argv[2], sys.argv[3]
+        if not os.path.isfile(jp):
+            print(json.dumps({"error": "Not found: " + jp}, ensure_ascii=False))
+            return 1
+        with open(jp, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        ts3 = _timestamp()
+        base3, ext3 = os.path.splitext(op)
+        op = base3 + "_" + ts3 + ext3
+        result = generate_docx(data, op)
+        result["timestamp"] = ts3
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("status") == "success" else 1
+    elif cmd == "validate":
+        if len(sys.argv) < 3:
+            print(json.dumps({"error": "usage: validate <json_file>"}, ensure_ascii=False))
+            return 1
+        jp = sys.argv[2]
+        if not os.path.isfile(jp):
+            print(json.dumps({"error": "Not found: " + jp}, ensure_ascii=False))
+            return 1
+        try:
+            with open(jp, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except json.JSONDecodeError as e:
+            print(json.dumps({"valid": False, "errors": [{"field": "__root__", "issue": f"JSON parse error: {e.msg}", "line": e.lineno, "col": e.colno}], "warnings": []}, ensure_ascii=False, indent=2))
+            return 1
+        result = validate_json(data)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["valid"] else 1
+    elif cmd == "auto":
+        if len(sys.argv) < 4:
+            print(json.dumps({"error": "usage: auto <resume_file> <output_dir> [--theme <theme>]"}, ensure_ascii=False))
+            return 1
+        resume_file = sys.argv[2]
+        output_dir = sys.argv[3]
+        theme = "simple"
+        if "--theme" in sys.argv:
+            idx = sys.argv.index("--theme")
+            if idx + 1 < len(sys.argv):
+                theme = sys.argv[idx + 1]
+        # Step 1: Read resume
+        r = read_resume(resume_file)
+        if r.get("error") or r.get("status") != "success":
+            print(json.dumps({"error": f"read failed: {r.get('error', 'unknown')}", "results": {"read": r}}, ensure_ascii=False, indent=2))
+            return 1
+        name = r.get("name", "Resume")
+        # Save raw text
+        ts = _timestamp()
+        draft_dir = os.path.join(output_dir, "draft")
+        os.makedirs(draft_dir, exist_ok=True)
+        raw_path = os.path.join(draft_dir, f"{name}_raw_{ts}.txt")
+        with open(raw_path, "w", encoding="utf-8") as f:
+            f.write(r.get("text", ""))
+        # Save read result as JSON for reference
+        read_json_path = os.path.join(draft_dir, f"{name}_read_{ts}.json")
+        with open(read_json_path, "w", encoding="utf-8") as f:
+            json.dump(r, f, ensure_ascii=False, indent=2)
+        print(json.dumps({
+            "status": "read_done",
+            "name": name,
+            "raw_path": os.path.abspath(raw_path),
+            "read_json": os.path.abspath(read_json_path),
+            "text_preview": r.get("text", "")[:200],
+            "has_photo": bool(r.get("photo_b64")),
+            "photo_b64_preview": (r.get("photo_b64", "")[:60] + "...") if r.get("photo_b64") else "",
+            "next": f"Write optimized JSON to {draft_dir}/{name}_optimized_<ts>.json, then run: python scripts/generate_resume.py build <json> <output_dir>/final/{name}_resume.html --theme {theme}"
+        }, ensure_ascii=False, indent=2))
+        return 0
+    elif cmd == "build-auto":
+        if len(sys.argv) < 4:
+            print(json.dumps({"error": "usage: build-auto <json_file> <output_dir> [--theme <theme>]"}, ensure_ascii=False))
+            return 1
+        jp, output_dir = sys.argv[2], sys.argv[3]
+        theme = None
+        if "--theme" in sys.argv:
+            idx = sys.argv.index("--theme")
+            if idx + 1 < len(sys.argv):
+                theme = sys.argv[idx + 1]
+        if not os.path.isfile(jp):
+            print(json.dumps({"error": "Not found: " + jp}, ensure_ascii=False))
+            return 1
+        # Build HTML
+        with open(jp, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        vr = validate_json(data)
+        if not vr["valid"]:
+            print(json.dumps({"error": "JSON validation failed", "validation": vr}, ensure_ascii=False, indent=2))
+            return 1
+        if theme:
+            data["theme"] = theme
+        actual_theme = data.get("theme", "simple")
+        name = data.get("name", "Resume")
+        h = generate_html(data, actual_theme)
+        ts = _timestamp()
+        final_dir = os.path.join(output_dir, "final")
+        os.makedirs(final_dir, exist_ok=True)
+        html_path = os.path.join(final_dir, f"{name}_resume_{actual_theme}_{ts}.html")
+        with open(html_path, "w", encoding="utf-8") as f:
+            f.write(h)
+        # Auto-compare if raw text exists
+        draft_dir = os.path.join(output_dir, "draft")
+        raw_files = [f for f in os.listdir(draft_dir) if f.startswith(name) and f.endswith(".txt")] if os.path.isdir(draft_dir) else []
+        compare_path = None
+        if raw_files:
+            raw_path = os.path.join(draft_dir, sorted(raw_files)[-1])
+            comp_path = os.path.join(final_dir, f"{name}_compare_{ts}.html")
+            with open(raw_path, "r", encoding="utf-8") as f:
+                raw_t = f.read()
+            ch = generate_comparison(raw_t, data, name)
+            with open(comp_path, "w", encoding="utf-8") as f:
+                f.write(ch)
+            compare_path = os.path.abspath(comp_path)
+        result = {
+            "status": "success",
+            "html_path": os.path.abspath(html_path),
+            "compare_path": compare_path,
+            "validation": vr,
+            "timestamp": ts,
+            "theme": actual_theme
+        }
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    else:
+        print(json.dumps({"error": "unknown: " + cmd}, ensure_ascii=False))
+        return 1
+
+if __name__ == "__main__":
+    sys.exit(main())
