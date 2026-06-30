@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Resume Optimizer v2.0 - Theme Switcher + Inline Edit + Photo"""
 import json, os, sys, base64, html as html_mod, datetime
@@ -29,7 +29,18 @@ def read_docx(fp):
             for row in tb.rows:
                 for cell in row.cells:
                     if cell.text.strip(): parts.append(cell.text.strip())
-        return "\n".join(parts).strip()
+        text = "\n".join(parts).strip()
+        # XML fallback: if python-docx reads nothing (text boxes), try zipfile
+        if len(text) < 50:
+            try:
+                import zipfile, re
+                with zipfile.ZipFile(fp) as z:
+                    xml = z.read("word/document.xml").decode("utf-8")
+                fb = "".join(re.findall(r'<w:t[^>]*>([^<]+)</w:t>', xml))
+                if len(fb) > len(text):
+                    text = fb.strip()
+            except: pass
+        return text
     except: return ""
 
 def read_txt(fp):
@@ -52,12 +63,77 @@ def extract_docx_photo(fp):
                 b64 = base64.b64encode(img).decode("ascii")
                 return "data:" + mime + ";base64," + b64
     except: pass
+    # XML fallback: extract from word/media/ directory
+    try:
+        import zipfile
+        with zipfile.ZipFile(fp) as z:
+            images = [n for n in z.namelist() if n.startswith("word/media/") and any(n.lower().endswith(e) for e in (".jpg",".jpeg",".png"))]
+            if images:
+                img_data = z.read(images[0])
+                if images[0].lower().endswith((".jpg",".jpeg")):
+                    mime = "image/jpeg"
+                else:
+                    mime = "image/png"
+                b64 = base64.b64encode(img_data).decode("ascii")
+                return "data:" + mime + ";base64," + b64
+    except: pass
+    return ""
+
+
+def read_image(fp):
+    """OCR image files using rapidocr-onnxruntime"""
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+        ocr = RapidOCR()
+        result, _ = ocr(fp)
+        if result:
+            result.sort(key=lambda x: (x[0][0][1], x[0][0][0]))
+            lines = [item[1] for item in result]
+            return "\n".join(lines)
+    except Exception:
+        pass
+    return ""
+
+def extract_image_photo(fp):
+    """Extract headshot from image using face detection"""
+    try:
+        import cv2
+        import base64 as _b64
+        img = cv2.imread(fp)
+        if img is None:
+            return ""
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+        faces = face_cascade.detectMultiScale(gray, 1.1, 4)
+        if len(faces) > 0:
+            x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
+            pad = int(max(w, h) * 0.1)
+            x1 = max(0, x - pad)
+            y1 = max(0, y - pad)
+            x2 = min(img.shape[1], x + w + pad)
+            y2 = min(img.shape[0], y + h + pad)
+            face_img = img[y1:y2, x1:x2]
+            _, buffer = cv2.imencode(".jpg", face_img)
+            b64 = _b64.b64encode(buffer).decode("ascii")
+            return "data:image/jpeg;base64," + b64
+    except Exception:
+        pass
     return ""
 
 def read_resume(fp):
     if not os.path.isfile(fp): return {"error": "File not found: " + fp}
     ext = os.path.splitext(fp)[1].lower()
+    image_exts = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tiff", ".tif"}
     readers = {".pdf": read_pdf, ".docx": read_docx, ".txt": read_txt, ".text": read_txt, ".md": read_txt}
+
+    if ext in image_exts:
+        text = read_image(fp)
+        if not text: return {"error": "OCR failed or empty image"}
+        result = {"status":"success","file_path":fp,"file_type":ext,"text":text,"char_count":len(text)}
+        photo = extract_image_photo(fp)
+        if photo: result["photo_b64"] = photo
+        return result
+
     if ext not in readers: return {"error": "Unsupported: " + ext}
     text = readers[ext](fp)
     if not text: return {"error": "Empty or unreadable"}
@@ -116,29 +192,50 @@ def _build_exp(exps):
         sec = item.get("section","经历")
         sections.setdefault(sec,[]).append(item)
     parts = []
-    for sec_name, items in sections.items():
+    section_order = ["实习经历", "项目经历", "校园经历", "经历"]
+    ordered_keys = [k for k in section_order if k in sections]
+    remaining_keys = [k for k in sections if k not in section_order]
+    for sec_name in ordered_keys + remaining_keys:
+        items = sections[sec_name]
         rows = []
         for it in items:
             company = _esc(it.get("company",""))
             role = _esc(it.get("role","") or it.get("title",""))
             period = _esc(it.get("period",""))
-            bullets = it.get("bullets",[])
-            if not bullets:
-                for k,lb in [("situation","背景"),("task","职责"),("action","行动"),("result","成果")]:
-                    v = it.get(k,"")
-                    if v: bullets.append({"label":lb,"text":v})
-            bl = ""
-            for b in bullets:
-                lb = _esc(b.get("label",""))
-                bt = _esc(b.get("text",""))
-                if lb and bt:
-                    bl += '<li><strong class="editable" contenteditable="true">' + lb + '\uff1a</strong><span class="editable" contenteditable="true">' + bt + '</span></li>'
-                elif bt:
-                    bl += '<li><span class="editable" contenteditable="true">' + bt + '</span></li>'
+            narrative = it.get("narrative")
+            if narrative and isinstance(narrative, dict):
+                bl = ""
+                intro = narrative.get("intro","")
+                if intro:
+                    bl += '<li><strong class="editable" contenteditable="true">项目简介: </strong><span class="editable" contenteditable="true">' + _esc(intro) + '</span></li>'
+                process = narrative.get("process",[])
+                if process:
+                    bl += '<li><strong class="editable" contenteditable="true">项目过程:</strong></li>'
+                    for idx, step in enumerate(process):
+                        step_name = _esc(step.get("step",""))
+                        step_desc = _esc(step.get("desc",""))
+                        symbol = chr(0x2460 + idx) if idx < 10 else str(idx+1)
+                        bl += '<li style="padding-left:16px"><strong class="editable" contenteditable="true">' + symbol + step_name + ': </strong><span class="editable" contenteditable="true">' + step_desc + '</span></li>'
+                result = narrative.get("result","")
+                if result:
+                    bl += '<li><strong class="editable" contenteditable="true">项目成果: </strong><span class="editable" contenteditable="true">' + _esc(result) + '</span></li>'
+            else:
+                bullets = it.get("bullets",[])
+                if not bullets:
+                    for k,lb in [("situation","背景"),("task","职责"),("action","行动"),("result","成果")]:
+                        v = it.get(k,"")
+                        if v: bullets.append({"label":lb,"text":v})
+                bl = ""
+                for b in bullets:
+                    lb = _esc(b.get("label",""))
+                    bt = _esc(b.get("text",""))
+                    if lb and bt:
+                        bl += '<li><strong class="editable" contenteditable="true">' + lb + '\uff1a</strong><span class="editable" contenteditable="true">' + bt + '</span></li>'
+                    elif bt:
+                        bl += '<li><span class="editable" contenteditable="true">' + bt + '</span></li>'
             rows.append('<div class="exp-block"><div class="exp-header"><span class="exp-company editable" contenteditable="true">' + company + '</span><span class="exp-role editable" contenteditable="true">' + role + '</span><span class="exp-date editable" contenteditable="true">' + period + '</span></div><ul class="bullet-list">' + bl + '</ul></div>')
         parts.append('<div class="section"><h2 class="section-title">' + _esc(sec_name) + '</h2>' + "".join(rows) + '</div>')
     return "".join(parts)
-
 def _build_skills(skills):
     if not skills: return ""
     rows = []
@@ -220,9 +317,18 @@ def generate_html(data, theme="simple"):
     name = _esc(data.get("name", "Resume"))
     html = HTML_HEAD.replace("{CSS_PLACEHOLDER}", css).replace("{name}", name)
     html += _build_header(data)
+    # Personal advantages section
+    pa = data.get("personal_advantages", "")
+    if pa:
+        html += '<div class="section"><h2 class="section-title">个人优势</h2><p class="self-eval editable" contenteditable="true">' + _esc(pa) + '</p></div>'
     html += _build_edu(data.get("education", {}))
     html += _build_exp(data.get("experience", []))
     html += _build_skills(data.get("skills", []))
+    # Certificates section
+    certs = data.get("certificates", [])
+    if certs:
+        cert_text = "、".join(certs)
+        html += '<div class="section"><h2 class="section-title">资格证书</h2><p class="self-eval editable" contenteditable="true">' + _esc(cert_text) + '</p></div>'
     html += _build_self_eval(data.get("self_evaluation", ""))
     html += HTML_TAIL.replace("{THEME}", theme).replace("{NAME}", name)
     return html
@@ -501,7 +607,297 @@ def generate_docx(data, output_path):
     return {"status": "success", "output": os.path.abspath(output_path), "size": os.path.getsize(output_path)}
 
 
-# --- Validate Command ---
+def generate_docx_template(data, output_path):
+    """Generate Word document matching the template style (陈永兴 format)"""
+    try:
+        from docx import Document
+        from docx.shared import Pt, Cm, RGBColor, Emu
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from docx.oxml.ns import qn
+    except ImportError:
+        return {"error": "python-docx not installed. Run: pip install python-docx"}
+
+    doc = Document()
+
+    # Page setup: A4, zero margins to match template
+    section = doc.sections[0]
+    section.page_width = Cm(21)
+    section.page_height = Cm(29.7)
+    section.top_margin = Cm(2)
+    section.bottom_margin = Cm(0)
+    section.left_margin = Cm(0)
+    section.right_margin = Cm(0)
+
+    # Default font
+    style = doc.styles['Normal']
+    style.font.name = 'Microsoft YaHei'
+    style.font.size = Pt(9)
+    style.paragraph_format.space_after = Pt(1)
+    style.paragraph_format.space_before = Pt(0)
+    style.paragraph_format.line_spacing = 1.15
+    style.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+
+    def add_section_title(text):
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(8)
+        p.paragraph_format.space_after = Pt(4)
+        run = p.add_run(text)
+        run.bold = True
+        run.font.size = Pt(14)
+        run.font.name = 'KaiTi'
+        run.element.rPr.rFonts.set(qn('w:eastAsia'), 'KaiTi')
+        run.font.color.rgb = RGBColor(0x38, 0x89, 0xC9)
+        return p
+
+    def add_experience_header(period, name, role):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p.paragraph_format.space_before = Pt(4)
+        p.paragraph_format.space_after = Pt(2)
+        run = p.add_run(period)
+        run.bold = True
+        run.font.size = Pt(9)
+        run.font.name = 'Microsoft YaHei'
+        run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+        run = p.add_run("    " + name)
+        run.bold = True
+        run.font.size = Pt(9)
+        run.font.name = 'Microsoft YaHei'
+        run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+        if role:
+            tab_stop = Cm(15)
+            run = p.add_run("\t" + role)
+            run.bold = True
+            run.font.size = Pt(9)
+            run.font.name = 'Microsoft YaHei'
+            run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+        return p
+
+    def add_narrative_item(bold_prefix, text):
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.left_indent = Cm(0.3)
+        run = p.add_run(bold_prefix)
+        run.bold = True
+        run.font.size = Pt(9)
+        run.font.name = 'Microsoft YaHei'
+        run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+        if text:
+            run = p.add_run(text)
+            run.font.size = Pt(9)
+            run.font.name = 'Microsoft YaHei'
+            run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+        return p
+
+    def add_process_step(step_num, label, desc):
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.left_indent = Cm(0.3)
+        circled = ["\u2460", "\u2461", "\u2462"]
+        prefix = (circled[step_num - 1] + label + ": ") if step_num <= 3 else (label + ": ")
+        run = p.add_run(prefix)
+        run.bold = True
+        run.font.size = Pt(9)
+        run.font.name = 'Microsoft YaHei'
+        run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+        if desc:
+            run = p.add_run(desc)
+            run.font.size = Pt(9)
+            run.font.name = 'Microsoft YaHei'
+            run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+        return p
+
+    def add_skill_item(label, text):
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(1)
+        p.paragraph_format.left_indent = Cm(0.3)
+        run = p.add_run("\u2022 ")
+        run.font.size = Pt(9)
+        run = p.add_run(label)
+        run.bold = True
+        run.font.size = Pt(9)
+        run.font.name = 'Microsoft YaHei'
+        run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+        if text:
+            run = p.add_run("\uff1a" + text)
+            run.font.size = Pt(9)
+            run.font.name = 'Microsoft YaHei'
+            run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+        return p
+
+    # === HEADER: Name ===
+    p = doc.add_paragraph()
+    p.paragraph_format.space_after = Pt(2)
+    run = p.add_run(data.get("name", ""))
+    run.bold = True
+    run.font.size = Pt(17.5)
+    run.font.name = 'Microsoft YaHei'
+    run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+
+    # === Contact info line 1 ===
+    p = doc.add_paragraph()
+    p.paragraph_format.space_after = Pt(0)
+    birth = data.get("birth_date", "")
+    phone = data.get("phone", "")
+    line1 = f"\u51fa\u751f\u5e74\u6708 \uff1a{birth}" if birth else ""
+    if phone:
+        line1 += "                              \u7535\u8bdd \uff1a" + phone
+    if line1:
+        run = p.add_run(line1)
+        run.font.size = Pt(9)
+        run.font.name = 'Microsoft YaHei'
+        run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+
+    # === Contact info line 2 ===
+    p = doc.add_paragraph()
+    p.paragraph_format.space_after = Pt(4)
+    birthplace = data.get("birthplace", "")
+    email = data.get("email", "")
+    line2 = f"\u7c4d       \u8d2f\uff1a{birthplace}" if birthplace else ""
+    if email:
+        line2 += "                             \u90ae       \u7bb1 \uff1a" + email
+    if line2:
+        run = p.add_run(line2)
+        run.font.size = Pt(9)
+        run.font.name = 'Microsoft YaHei'
+        run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+
+    # === Photo (right side) ===
+    photo_b64 = data.get("photo_b64", "")
+    if photo_b64:
+        try:
+            import base64, io
+            if photo_b64.startswith("data:"):
+                photo_b64 = photo_b64.split(",", 1)[1]
+            img_data = base64.b64decode(photo_b64)
+            img_stream = io.BytesIO(img_data)
+            p = doc.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            run = p.add_run()
+            run.add_picture(img_stream, width=Cm(2.5))
+        except:
+            pass
+
+    # === Group experience by section ===
+    exp_by_section = {}
+    for item in data.get("experience", []):
+        sec = item.get("section", "\u9879\u76ee\u7ecf\u5386")
+        if sec not in exp_by_section:
+            exp_by_section[sec] = []
+        exp_by_section[sec].append(item)
+
+    # === Education ===
+    edu = data.get("education", [])
+    if isinstance(edu, dict):
+        edu = [edu]
+    if edu:
+        add_section_title("\u6559\u80b2\u80cc\u666f")
+        for e in edu:
+            period = e.get("period", "")
+            school = e.get("school", "")
+            major = e.get("major", "")
+            degree = e.get("degree", "")
+            courses = e.get("courses", [])
+            honors = e.get("honors", "")
+
+            # School header line
+            p = doc.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            p.paragraph_format.space_before = Pt(2)
+            run = p.add_run(period)
+            run.bold = True
+            run.font.size = Pt(9)
+            run.font.name = 'Microsoft YaHei'
+            run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+            run = p.add_run("    " + school)
+            run.bold = True
+            run.font.size = Pt(9)
+            run.font.name = 'Microsoft YaHei'
+            run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+            detail = f"{major}  <{degree}>" if major and degree else major or degree
+            if detail:
+                run = p.add_run("\t" + detail)
+                run.bold = True
+                run.font.size = Pt(9)
+                run.font.name = 'Microsoft YaHei'
+                run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+
+            if courses:
+                add_narrative_item("\u2022 \u4e3b\u4fee\u8bfe\u7a0b\uff1a", "\uff0c".join(courses))
+            if honors:
+                add_narrative_item("\u2022 \u5956\u9879\u8363\u8a89\uff1a", honors)
+
+    # === Experience sections ===
+    section_order = ["\u9879\u76ee\u7ecf\u5386", "\u5b9e\u4e60\u7ecf\u5386", "\u6821\u56ed\u7ecf\u5386"]
+    all_sections = list(exp_by_section.keys())
+    ordered = []
+    for s in section_order:
+        if s in exp_by_section:
+            ordered.append(s)
+    for s in all_sections:
+        if s not in ordered:
+            ordered.append(s)
+
+    for sec_name in ordered:
+        items = exp_by_section[sec_name]
+        add_section_title(sec_name)
+        for item in items:
+            period = item.get("period", "")
+            company = item.get("company", "")
+            role = item.get("role", "") or item.get("title", "")
+            add_experience_header(period, company, role)
+
+            # Narrative format (preferred)
+            narrative = item.get("narrative")
+            if narrative:
+                intro = narrative.get("intro", "")
+                if intro:
+                    add_narrative_item("\u2022 \u9879\u76ee\u7b80\u4ecb: ", intro)
+
+                process = narrative.get("process", [])
+                if process:
+                    add_narrative_item("\u2022 \u9879\u76ee\u8fc7\u7a0b:", "")
+                    for idx, step in enumerate(process):
+                        label = step.get("step", "")
+                        desc = step.get("desc", "")
+                        add_process_step(idx + 1, label, desc)
+
+                result = narrative.get("result", "")
+                if result:
+                    add_narrative_item("\u2022 \u9879\u76ee\u6210\u679c: ", result)
+            else:
+                # Fallback: bullets format
+                for b in item.get("bullets", []):
+                    lb = b.get("label", "")
+                    tx = b.get("text", "")
+                    if lb and tx:
+                        add_narrative_item(f"\u2022 {lb}\uff1a", tx)
+                    elif tx:
+                        add_narrative_item("\u2022 ", tx)
+
+    # === Skills ===
+    skills = data.get("skills", [])
+    if skills:
+        add_section_title("\u6821\u56ed\u7ecf\u5386")
+        for s in skills:
+            add_skill_item(s.get("label", ""), s.get("text", ""))
+
+    # === Self evaluation ===
+    se = data.get("self_evaluation", "")
+    if se:
+        add_section_title("\u81ea\u6211\u8bc4\u4ef7")
+        p = doc.add_paragraph()
+        p.paragraph_format.left_indent = Cm(0.3)
+        run = p.add_run(se)
+        run.font.size = Pt(9)
+        run.font.name = 'Microsoft YaHei'
+        run.element.rPr.rFonts.set(qn('w:eastAsia'), 'Microsoft YaHei')
+
+    doc.save(output_path)
+    return {"status": "success", "output": os.path.abspath(output_path), "size": os.path.getsize(output_path)}
 REQUIRED_FIELDS = {
     "name": "str", "phone": "str", "email": "str", "objective": "str",
 }
@@ -515,11 +911,15 @@ EDU_FIELDS = {"education": "dict_or_list"}
 def validate_json(data):
     errors = []
     warnings = []
-    # Check required fields
+    # Check required fields (name/objective are hard required; phone/email soft required = warning)
+    HARD_REQUIRED = {"name", "objective"}
     for field, typ in REQUIRED_FIELDS.items():
         val = data.get(field, "")
         if not val or (isinstance(val, str) and not val.strip()):
-            errors.append({"field": field, "issue": "missing or empty", "expected": typ})
+            if field in HARD_REQUIRED:
+                errors.append({"field": field, "issue": "missing or empty", "expected": typ})
+            else:
+                warnings.append({"field": field, "issue": "empty (recommended for contact)"})
         elif not isinstance(val, str):
             errors.append({"field": field, "issue": f"expected str, got {type(val).__name__}"})
     # Check list fields
@@ -536,14 +936,27 @@ def validate_json(data):
                 if not isinstance(item, dict):
                     errors.append({"field": f"{field}[{i}]", "issue": "expected object"})
                 elif field == "experience":
-                    for req in ("section", "company", "bullets"):
+                    for req in ("section", "company"):
                         if not item.get(req):
                             warnings.append({"field": f"{field}[{i}].{req}", "issue": "missing"})
-                    bullets = item.get("bullets", [])
-                    if isinstance(bullets, list):
-                        for j, b in enumerate(bullets):
-                            if isinstance(b, dict) and not b.get("text"):
-                                warnings.append({"field": f"{field}[{i}].bullets[{j}].text", "issue": "empty text"})
+                    # Accept either bullets or narrative
+                    has_bullets = bool(item.get("bullets"))
+                    has_narrative = bool(item.get("narrative"))
+                    if not has_bullets and not has_narrative:
+                        warnings.append({"field": f"{field}[{i}]", "issue": "missing both bullets and narrative"})
+                    if has_bullets:
+                        bullets = item.get("bullets", [])
+                        if isinstance(bullets, list):
+                            for j, b in enumerate(bullets):
+                                if isinstance(b, dict) and not b.get("text"):
+                                    warnings.append({"field": f"{field}[{i}].bullets[{j}].text", "issue": "empty text"})
+                    if has_narrative:
+                        narrative = item.get("narrative", {})
+                        if isinstance(narrative, dict):
+                            if not narrative.get("intro"):
+                                warnings.append({"field": f"{field}[{i}].narrative.intro", "issue": "missing"})
+                            if not narrative.get("result"):
+                                warnings.append({"field": f"{field}[{i}].narrative.result", "issue": "missing"})
     # Check education
     edu = data.get("education")
     if edu is None:
@@ -627,7 +1040,7 @@ def compare_from_files(raw_path, json_path, name, output_dir):
 
 def main():
     if len(sys.argv) < 2:
-        print(json.dumps({"error": "usage: read|build|compare|docx|validate|auto"}, ensure_ascii=False))
+        print(json.dumps({"error": "usage: read|build|compare|docx|docx-template|validate|auto|build-auto"}, ensure_ascii=False))
         return 1
     cmd = sys.argv[1]
     if cmd == "read":
@@ -690,6 +1103,23 @@ def main():
         base3, ext3 = os.path.splitext(op)
         op = base3 + "_" + ts3 + ext3
         result = generate_docx(data, op)
+        result["timestamp"] = ts3
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("status") == "success" else 1
+    elif cmd == "docx-template":
+        if len(sys.argv) < 4:
+            print(json.dumps({"error": "usage: docx-template <json> <out_docx>"}, ensure_ascii=False))
+            return 1
+        jp, op = sys.argv[2], sys.argv[3]
+        if not os.path.isfile(jp):
+            print(json.dumps({"error": "Not found: " + jp}, ensure_ascii=False))
+            return 1
+        with open(jp, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        ts3 = _timestamp()
+        base3, ext3 = os.path.splitext(op)
+        op = base3 + "_template_" + ts3 + ext3
+        result = generate_docx_template(data, op)
         result["timestamp"] = ts3
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result.get("status") == "success" else 1
