@@ -282,6 +282,28 @@ JSON 中 experience 使用 `narrative` 字段（非 `bullets`）：
 - 如果原始文件没有照片，在所有步骤执行完成后，提醒用户：
   > ℹ️ 原始简历中未包含证件照。如需要，可提供一张证件照图片（JPG/PNG）我将帮您嵌入简历中。
 
+### Step 11：一页纸压缩版（可选）
+
+在所有步骤执行完成后，询问用户：
+
+> 是否需要生成一页纸压缩版本的简历？一页版会精简内容，确保在一页A4内展示最核心的信息。
+
+如用户选择需要，则读取 references/one-page-resume.md 的压缩规则，基于 Step 9 已生成的 JSON 进行压缩：
+
+**压缩规则：**
+- 只保留与目标岗位最相关的经历（优先近5-8年）
+- 每段经历只留 2-4 条高价值 bullet（优先级：岗位匹配度 > 技术深度 > 影响力）
+- 每条 bullet 满足：动作 + 产物 + 结果
+- 技能清单只保留 JD 中会被检索的核心关键词
+- 删除空洞自评、重复技能清单、低信息量内容
+- 不删除任何模块，只精简每个模块内的行数
+
+生成另一个 HTML 文件，名称添加 _1page 后缀：
+<姓名>_resume_<目标岗位>_1page_<YYYYMMDD_HHMM>.html
+
+同时提示用户：
+> 已生成一页纸简约版本，和完整版本均可在浏览器中打开预览。
+
 ## JSON数据结构
 参见 references/html-resume-template.md
 
@@ -356,6 +378,7 @@ JSON 中 experience 使用 `narrative` 字段（非 `bullets`）：
 - references/value-extraction.md → Step 6
 - references/html-resume-template.md → Step 9
 - references/comparison-template.md → Step 10
+- references/one-page-resume.md → Step 11
 
 ## 红线规则
 1. 零编造：不虚构任何项目、实习、证书、数据
@@ -388,6 +411,8 @@ JSON 中 experience 使用 `narrative` 字段（非 `bullets`）：
 | Step 8 | 自我评价重写（如有） |
 | Step 9 | 输出文件路径 + 浏览器打开提醒 + 使用的主题风格 |
 | Step 10 | 对比版本文件路径 + 浏览器打开提醒（红=删除，黄=修改，绿=新增） |
+| Step 10.5 | 模块完整性检查 + 照片提醒 |
+| Step 11 | 是否需要一页纸压缩版，生成则输出文件路径 |
 
 ## 篇幅控制
 
