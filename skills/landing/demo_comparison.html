@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>优化对比分析</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#070b13;--panel:#101827;--panel2:#0b1220;--line:rgba(255,255,255,.1);--text:#eef4ff;--muted:#9fb0c7;--accent:#38bdf8;--accent2:#a78bfa;--ok:#34d399;--warn:#fbbf24;--risk:#fb7185}
+html{scroll-behavior:smooth}
+body{min-height:100vh;background:radial-gradient(ellipse at 50% 0%,rgba(56,189,248,.14),transparent 42%),linear-gradient(180deg,#060914,#101526 52%,#080b12);font-family:"Inter","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--text);font-size:14px;line-height:1.6;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:linear-gradient(rgba(148,163,184,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.045) 1px,transparent 1px);background-size:34px 34px;mask-image:linear-gradient(180deg,#000,transparent 82%)}
+.stage{position:relative;z-index:1;width:min(1120px,100%);margin:0 auto;padding:32px clamp(16px,3vw,34px) 56px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:end;margin-bottom:18px;animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+.label{color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}
+h1{font-size:32px;line-height:1.15;font-weight:850;letter-spacing:0;text-wrap:balance}
+.sub{max-width:680px;margin-top:9px;color:var(--muted);font-size:14px;text-wrap:pretty}
+.score{min-width:154px;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid var(--line)}
+.score span{display:block;color:var(--muted);font-size:12px}.score strong{display:block;font-size:28px;line-height:1;color:#fff;margin-top:4px}
+.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+.panel{position:relative;padding:18px;border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.04));border:1px solid var(--line);box-shadow:0 20px 70px rgba(0,0,0,.28);animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-child(2){animation-delay:.06s}.panel:nth-child(3){animation-delay:.1s}.panel:nth-child(4){animation-delay:.14s}
+.panel h2{font-size:17px;line-height:1.3;margin-bottom:12px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lane{border-radius:13px;border:1px solid rgba(255,255,255,.08);background:rgba(8,13,24,.55);overflow:hidden}
+.lane h3{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08);font-size:13px}
+.lane.before h3{color:#fca5a5}.lane.after h3{color:#86efac}
+.lane ul,.list{list-style:none;padding:10px 12px}
+.lane li,.list li{position:relative;padding-left:16px;margin-bottom:8px;color:#c8d5e8;font-size:13px}
+.lane li::before,.list li::before{content:"";position:absolute;left:0;top:.68em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.lane.before li::before{background:var(--risk)}.lane.after li::before{background:var(--ok)}
+.matrix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.metric{padding:13px;border-radius:13px;background:rgba(8,13,24,.55);border:1px solid rgba(255,255,255,.08)}
+.metric b{display:block;font-size:13px;margin-bottom:4px}.metric span{display:block;color:#aebed2;font-size:12px}
+.tag{display:inline-flex;align-items:center;min-height:24px;padding:0 9px;margin:0 6px 6px 0;border-radius:999px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.2);color:#c4eaff;font-size:12px}
+.timeline{display:grid;gap:10px}
+.step{display:grid;grid-template-columns:86px 1fr;gap:12px;align-items:start;padding:12px;border-radius:13px;background:rgba(8,13,24,.55);border:1px solid rgba(255,255,255,.08)}
+.step .state{font-size:12px;font-weight:800;color:var(--accent)}.step p{color:#c8d5e8;font-size:13px}
+.wide{grid-column:1/-1}
+.empty{color:#aebed2;font-size:13px}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media(max-width:860px){.hero,.grid,.compare,.matrix{grid-template-columns:1fr}.score{min-width:0}.stage{padding-top:18px}.step{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media print{body{background:#fff;color:#111}.stage{padding:0}.panel,.lane,.metric,.step{box-shadow:none;background:#fff;border-color:#d7dce7}.sub,.lane li,.list li,.metric span,.step p,.empty{color:#333}}
+</style>
+</head>
+<body>
+<main class="stage">
+  <section class="hero">
+    <div>
+      <div class="label">Resume Audit</div>
+      <h1 id="title">优化前后对比与待补清单</h1>
+      <p class="sub">基于当前生成结果和目标模板规范，拆分“已增强、仍缺少、下一步优化”三类信息。该页面不参与简历打印。</p>
+    </div>
+    <div class="score"><span>完整度估算</span><strong id="score">--</strong></div>
+  </section>
+  <section class="grid">
+    <div class="panel wide">
+      <h2>优化前后对比</h2>
+      <div class="compare">
+        <div class="lane before"><h3>优化前常见问题 / 当前仍需核对</h3><ul id="before-list"></ul></div>
+        <div class="lane after"><h3>优化后已增强</h3><ul id="after-list"></ul></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>信息缺口与待确认</h2>
+      <ul class="list" id="missing-list"></ul>
+    </div>
+    <div class="panel">
+      <h2>还可以继续优化</h2>
+      <div class="timeline" id="next-list"></div>
+    </div>
+    <div class="panel">
+      <h2>证据链检查</h2>
+      <ul class="list" id="evidence-list"></ul>
+    </div>
+    <div class="panel">
+      <h2>模块检查</h2>
+      <div class="matrix" id="module-list"></div>
+    </div>
+  </section>
+</main>
+<script>
+const embeddedData={"__demo_notice": "DEMO DATA ONLY. Do not copy this content into a user's resume. Use the user's source resume/JSON and references/template-schema.md instead.", "name": "李明轩", "phone": "13800000000", "email": "demo.resume@example.com", "birthplace": "浙江省杭州市", "objective": "前端开发工程师", "education": [{"school": "东湖应用技术学院", "major": "计算机科学与技术", "degree": "本科", "period": "2026届", "courses": ["Web前端开发", "Vue前端技术", "Java程序设计", "Python程序设计", "数据库原理及应用", "Linux系统高级应用", "人工智能及应用"], "honors": "连续两年获得校级学习进步奖"}], "experience": [{"section": "项目经历", "company": "社团活动报名与通知系统", "role": "前端开发", "period": "2025.03-2025.06", "narrative": {"intro": "面向校内社团的活动报名与通知管理系统，支持活动发布、报名收集、名单导出和状态提醒。技术栈：Vue3 + TypeScript + Element Plus + Mock API。", "process": [{"step": "页面结构搭建", "desc": "基于 Vue3 组件化拆分活动列表、报名表单、报名记录和通知弹窗，形成可复用页面模块"}, {"step": "交互流程联调", "desc": "使用 Mock API 梳理发布、报名、取消报名和名单筛选流程，完成表单校验与异常提示"}, {"step": "展示与交付整理", "desc": "整理项目演示页面、组件说明和测试用例清单，便于答辩展示和后续扩展"}], "result": "完成可演示的前端原型与交互闭环，覆盖活动发布、报名、筛选和导出等核心场景"}}], "skills": [{"label": "前端语言与框架", "text": "熟悉HTML5/CSS/JavaScript，Vue3及其生态，了解组件化、响应式开发"}, {"label": "工程工具", "text": "了解 Git、VSCode、Vite 和浏览器调试工具，能够进行基础项目搭建与问题定位"}, {"label": "接口与数据处理", "text": "了解 RESTful 接口、Mock 数据和表单校验流程，能够配合后端完成接口联调"}, {"label": "页面体验", "text": "具备基础响应式布局、组件状态管理和错误提示设计经验"}], "certificates": ["校级 Web 前端基础能力竞赛 三等奖", "普通话水平测试 二级乙等"], "self_evaluation": [{"label": "学习能力", "text": "能够围绕项目目标快速学习组件库、接口联调和浏览器调试方法，并落实到可演示产物"}, {"label": "协作意识", "text": "重视需求确认、进度同步和文档整理，适应小组项目中的跨角色沟通"}, {"label": "工程习惯", "text": "关注页面结构、命名规范和可维护性，愿意在反馈中持续优化细节"}], "missing_info": ["请补充社团活动报名与通知系统是否有真实用户、使用范围或课程/比赛背景。", "请确认项目中是否有后端接口、部署地址或截图材料，可用于增强结果可信度。"], "evidence_notes": ["工程工具能力目前主要由项目描述支撑，若有 Git 提交记录或协作文档，可进一步增强证据链。"], "optimization_notes": ["如投递前端开发岗位，建议补充组件数量、接口数量、页面截图或性能/体验优化细节。"]};
+function text(v){if(v==null)return '';if(typeof v==='string')return v.trim();if(Array.isArray(v))return v.map(text).filter(Boolean).join(' ');if(typeof v==='object')return Object.keys(v).map(k=>text(v[k])).filter(Boolean).join(' ');return String(v).trim()}
+function esc(s){return s==null?'':String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function hasPhoto(d){return !!(['photo_b64','photo','photo_path','avatar','headshot'].map(k=>text(d[k])).find(Boolean))}
+function li(items){return items.map(x=>'<li>'+esc(x)+'</li>').join('')||'<li>暂无明显问题，建议结合具体 JD 再复查。</li>'}
+function hasNumber(s){return /[0-9]+(\.[0-9]+)?\s*(%|次|个|项|份|人|天|小时|分钟|台|套|条|起|万元|K|k|w|W)?/.test(text(s))}
+function concreteTokens(s){const tokens=(text(s).match(/[A-Za-z][A-Za-z0-9+#.-]{1,}|[\u4e00-\u9fa5]{2,}/g)||[]).filter(x=>!['熟悉','了解','掌握','基础','使用','进行','负责','参与','协助','具备','良好','相关','能力','开发','项目','工具','框架','语言','技术','经验'].includes(x));return Array.from(new Set(tokens)).slice(0,24)}
+function skillItems(skills){
+  if(!Array.isArray(skills))return text(skills)?[{label:'技能特长',body:text(skills)}]:[];
+  return skills.map(x=>typeof x==='object'?{label:text(x.label||x.name||'技能项'),body:text(x.text||x.desc||x.detail||x)}:{label:'技能项',body:text(x)}).filter(x=>x.body||x.label);
+}
+function evidenceFindings(d, exp, projects){
+  const findings=[];
+  const evidenceCorpus=text([d.education, exp, d.certificates, d.self_evaluation]);
+  skillItems(d.skills).forEach(item=>{
+    const tokens=concreteTokens(item.body);
+    const supported=tokens.some(t=>evidenceCorpus.includes(t));
+    if(tokens.length&&!supported)findings.push('技能“'+item.label+'”中的 '+tokens.slice(0,4).join(' / ')+' 暂未在教育、实习、项目或证书中找到明确支撑，建议补证据或降级为“了解/掌握基础”。');
+  });
+  if(text(d.skills).includes('精通'))findings.push('技能特长中出现“精通”，需要在项目经历中有强证据支撑；证据不足时建议改为“熟悉/掌握/了解”。');
+  projects.forEach((p,i)=>{
+    const name=text(p.company||p.name||('项目'+(i+1)));
+    const n=p.narrative||{};
+    const steps=Array.isArray(n.process)?n.process:[];
+    if(!text(p.period))findings.push('项目“'+name+'”缺少时间信息，建议向用户确认项目周期。');
+    if(!text(p.role))findings.push('项目“'+name+'”缺少角色信息，建议确认是前端、后端、全栈、实施还是协作角色。');
+    if(!steps.length||steps.length<3)findings.push('项目“'+name+'”的项目过程不足 3 步，需要按 STAR/产物导向补足关键动作。');
+    steps.slice(0,3).forEach((step,idx)=>{
+      const body=text([step.step,step.desc,step.detail,step.text]);
+      if(!text(step.step)||!text(step.desc||step.detail||step.text))findings.push('项目“'+name+'”第 '+(idx+1)+' 步缺少“步骤名称 + 动作描述”。');
+      if(body.length<18)findings.push('项目“'+name+'”第 '+(idx+1)+' 步信息偏短，建议写清动作、方法/工具和产物。');
+    });
+    const result=text(n.result);
+    if(!result)findings.push('项目“'+name+'”缺少项目成果，不能编造数字，可先写真实交付物并在待确认中补使用对象/上线情况。');
+    else if(/掌握|学习|提升.*能力|锻炼/.test(result)&&!hasNumber(result))findings.push('项目“'+name+'”成果偏学习总结，建议改成“交付了什么/服务谁/流程是否跑通”，缺数据时列为待补。');
+  });
+  return findings;
+}
+function render(d){
+  d=d||{};
+  const exp=Array.isArray(d.experience)?d.experience:[];
+  const projects=exp.filter(e=>text(e.section).includes('项目'));
+  const internships=exp.filter(e=>text(e.section).includes('实习'));
+  const modules=[
+    ['教育背景',!!text(d.education),'学校、专业、学历、时间'],
+    ['实习经历',internships.length>0,'岗位职责与产出'],
+    ['项目经历',projects.length>0,'简介、过程、成果'],
+    ['技能特长',!!text(d.skills),'技能需被经历支撑'],
+    ['证书荣誉',!!text(d.certificates),'不编造，缺失可为空'],
+    ['自我评价',!!text(d.self_evaluation),'贴合岗位，避免空话']
+  ];
+  const missing=[];
+  if(!hasPhoto(d))missing.push('未检测到证件照；如投递渠道要求照片，可在预览页点击“补照片”。');
+  if(!text(d.birth_date||d.birthday))missing.push('缺少出生年月；如模板要求展示，请向用户确认。');
+  if(/x|X|待补|未知/.test(text(d.birth_date||d.birthday)))missing.push('出生年月包含占位符，正式投递前建议补全或删除。');
+  if(!text(d.objective))missing.push('缺少求职意向，建议用于后续按 JD 调整关键词。');
+  if(!text(d.jd_analysis||d.jd||d.target_jd))missing.push('未检测到 JD 分析字段；如是定向投递，建议补充目标岗位 JD 后重排关键词。');
+  if(!projects.length)missing.push('缺少项目经历；技术/运维岗位建议保留至少一段可验证项目。');
+  if(Array.isArray(d.missing_info))d.missing_info.forEach(x=>{if(text(x))missing.push(text(x))});
+  const expText=text(exp);
+  exp.forEach((e,i)=>{
+    const name=text(e.company||e.name||('经历'+(i+1)));
+    if(!text(e.period))missing.push('“'+name+'”缺少时间段，建议确认开始/结束时间。');
+    if(!text(e.role))missing.push('“'+name+'”缺少职位/角色，建议确认真实职责边界。');
+  });
+  if(expText&&!hasNumber(expText))missing.push('经历缺少真实量化结果，可补充告警数量、报告份数、响应时长、测试用例数。');
+  const evidence=evidenceFindings(d,exp,projects);
+  if(Array.isArray(d.evidence_notes))d.evidence_notes.forEach(x=>{if(text(x))evidence.push(text(x))});
+  const before=[];
+  if(missing.length)before.push(...missing.slice(0,4));
+  if(evidence.length)before.push(...evidence.slice(0,3));
+  const after=[
+    '已统一为目标模板顺序：教育背景、实习经历、项目经历、技能特长、证书荣誉、自我评价。',
+    internships.length?'实习经历已按“子标题：动作与结果”组织，便于面试官快速扫读。':'已预留实习经历模块规则。',
+    projects.length?'项目经历已按“项目简介 / 项目过程 / ①②③步骤 / 项目成果”呈现，并按 STAR/产物导向检查质量。':'已保留项目经历结构要求。',
+    '技能与证书模块保守表达，避免无证据夸大。'
+  ];
+  const next=[
+    ['优先补证据',missing.length?missing[0]:'结合目标岗位补充最能证明能力的一条结果。'],
+    ['按 JD 重排',text(d.objective)?'围绕“'+text(d.objective)+'”调整技能和项目重点。':'确定目标岗位后，把最相关经历提前。'],
+    ['压缩噪音','删除无法证明岗位能力的低价值描述，把篇幅留给实习和项目。'],
+    ['导出复查','在简历预览页直接编辑、保存 HTML，再打印为 PDF。']
+  ];
+  if(Array.isArray(d.optimization_notes))d.optimization_notes.forEach((x,i)=>{if(text(x))next.splice(Math.min(i,next.length),0,['优化建议',text(x)])});
+  const score=Math.round((modules.filter(m=>m[1]).length/modules.length)*65+(hasPhoto(d)?10:0)+(missing.length?Math.max(0,15-missing.length*3):15)+(evidence.length?Math.max(0,10-evidence.length*2):10));
+  document.getElementById('title').textContent=(text(d.name)||'简历')+'优化前后对比';
+  document.getElementById('score').textContent=Math.min(100,score)+'%';
+  document.getElementById('before-list').innerHTML=li(before);
+  document.getElementById('after-list').innerHTML=li(after);
+  document.getElementById('missing-list').innerHTML=li(missing);
+  document.getElementById('next-list').innerHTML=next.map(x=>'<div class="step"><div class="state">'+esc(x[0])+'</div><p>'+esc(x[1])+'</p></div>').join('');
+  document.getElementById('evidence-list').innerHTML=li(evidence);
+  document.getElementById('module-list').innerHTML=modules.map(m=>'<div class="metric"><b>'+esc(m[0])+' · '+(m[1]?'已具备':'待补')+'</b><span>'+esc(m[2])+'</span></div>').join('');
+}
+const p=new URLSearchParams(location.search);
+const src=p.get('json');
+if(embeddedData)render(embeddedData);
+else if(src)fetch(src).then(r=>r.json()).then(render).catch(()=>render({}));
+else render({});
+</script>
+</body>
+</html>

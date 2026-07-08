@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>简历预览 · Resume</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --font:"Inter","SF Pro Text","PingFang SC","Microsoft YaHei","Source Han Sans SC",system-ui,sans-serif;
+  --font-display:"Space Grotesk","SF Pro Display","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --stage-bg:#070b13;
+  --stage-panel:rgba(15,23,42,.72);
+  --stage-border:rgba(255,255,255,.1);
+  --stage-text:#eef4ff;
+  --stage-muted:#93a4b8;
+  --stage-accent:#38bdf8;
+  --theme-accent:#38bdf8;
+  --theme-accent-2:#7c3aed;
+  --paper:#fff;
+  --paper-text:#172033;
+  --paper-muted:#667085;
+  --paper-border:#d6dce8;
+}
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;scroll-behavior:smooth}
+body{
+  min-height:100vh;
+  font-family:var(--font);
+  line-height:1.6;
+  font-size:13px;
+  color:var(--stage-text);
+  background:
+    linear-gradient(rgba(148,163,184,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(148,163,184,.045) 1px,transparent 1px),
+    radial-gradient(ellipse at 50% 0%,rgba(56,189,248,.14),transparent 42%),
+    linear-gradient(180deg,#060914 0%,#101526 50%,#080b12 100%);
+  background-size:34px 34px,34px 34px,100% 100%,100% 100%;
+  transition:background .35s ease,color .25s ease;
+  overflow-x:hidden;
+}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  background:
+    linear-gradient(120deg,transparent 0 35%,rgba(255,255,255,.06) 50%,transparent 65%),
+    radial-gradient(ellipse at var(--mx,50%) var(--my,20%),rgba(255,255,255,.07),transparent 28%);
+  opacity:.7;
+  mix-blend-mode:screen;
+}
+body::after{
+  content:"";
+  position:fixed;
+  inset:auto 0 0;
+  height:36vh;
+  pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(0,0,0,.35));
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.skip-link{position:absolute;top:-100%;left:50%;transform:translateX(-50%);background:#38bdf8;color:#07111f;padding:12px 24px;border-radius:0 0 8px 8px;font-weight:700;z-index:10000;text-decoration:none}
+.skip-link:focus{top:0}
+:focus-visible{outline:2px solid var(--theme-accent);outline-offset:3px}
+:focus:not(:focus-visible){outline:none}
+
+.toolbar{
+  position:fixed;
+  top:14px;
+  left:50%;
+  transform:translateX(-50%);
+  z-index:1000;
+  width:min(1120px,calc(100% - 28px));
+  min-height:54px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 10px 8px 14px;
+  background:rgba(8,13,24,.76);
+  border:1px solid var(--stage-border);
+  border-radius:14px;
+  box-shadow:0 18px 60px rgba(0,0,0,.32);
+  backdrop-filter:blur(18px) saturate(150%);
+  animation:barIn .5s cubic-bezier(.2,.8,.2,1) both;
+}
+.toolbar-brand{
+  min-width:132px;
+  display:flex;
+  align-items:center;
+  gap:9px;
+  font-family:var(--font-display);
+  font-size:14px;
+  font-weight:700;
+  letter-spacing:0;
+  color:#fff;
+}
+.toolbar-brand::before{
+  content:"";
+  width:22px;
+  height:22px;
+  border-radius:7px;
+  background:
+    linear-gradient(135deg,var(--theme-accent),var(--theme-accent-2));
+  box-shadow:0 0 22px rgba(56,189,248,.42);
+}
+.back-link,.theme-btn,.print-btn{
+  min-height:38px;
+  border-radius:10px;
+  border:1px solid transparent;
+  font-family:var(--font);
+  font-size:12px;
+  font-weight:650;
+  cursor:pointer;
+  transition:transform .2s ease,background .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease;
+  touch-action:manipulation;
+}
+.back-link{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  padding:0 13px;
+  color:#dbe7f7;
+  text-decoration:none;
+  background:rgba(255,255,255,.055);
+  border-color:rgba(255,255,255,.08);
+}
+.back-link:hover,.theme-btn:hover,.print-btn:hover{transform:translateY(-1px)}
+.back-link:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16)}
+.toolbar-sep{width:1px;height:22px;background:rgba(255,255,255,.12);margin:0 2px}
+.theme-switcher{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding:3px;
+  border-radius:12px;
+  background:rgba(255,255,255,.055);
+  border:1px solid rgba(255,255,255,.07);
+}
+.theme-btn{
+  min-width:58px;
+  padding:0 13px;
+  background:transparent;
+  color:#9fb2c9;
+}
+.theme-btn.active{
+  color:#06101e;
+  background:linear-gradient(135deg,var(--theme-accent),#e0f2fe);
+  border-color:rgba(255,255,255,.32);
+  box-shadow:0 8px 20px rgba(56,189,248,.22);
+}
+.toolbar-spacer{flex:1}
+.stage-note{
+  color:var(--stage-muted);
+  font-size:12px;
+  white-space:nowrap;
+}
+.print-btn{
+  padding:0 18px;
+  color:#06101e;
+  background:linear-gradient(135deg,var(--theme-accent),#c4b5fd);
+  box-shadow:0 12px 28px rgba(56,189,248,.25);
+}
+
+.stage{
+  position:relative;
+  z-index:1;
+  width:min(1180px,100%);
+  margin:0 auto;
+  padding:94px clamp(14px,3vw,34px) 58px;
+}
+.preview-hero{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:24px;
+  align-items:end;
+  margin:0 auto 20px;
+  width:min(1050px,100%);
+  animation:fadeLift .55s cubic-bezier(.2,.8,.2,1) .08s both;
+}
+.eyebrow{
+  color:var(--theme-accent);
+  font-size:12px;
+  font-weight:800;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  margin-bottom:8px;
+}
+.preview-title{
+  font-family:var(--font-display);
+  font-size:clamp(26px,4vw,46px);
+  line-height:1.06;
+  color:#fff;
+  letter-spacing:0;
+}
+.preview-subtitle{
+  max-width:620px;
+  margin-top:10px;
+  color:#a8b7ca;
+  font-size:14px;
+}
+.preview-meta{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(92px,1fr));
+  gap:10px;
+}
+.meta-card{
+  min-width:120px;
+  padding:12px 14px;
+  border-radius:14px;
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.08);
+  backdrop-filter:blur(14px);
+}
+.meta-label{display:block;color:#93a4b8;font-size:11px;margin-bottom:3px}
+.meta-value{display:block;color:#fff;font-size:14px;font-weight:800}
+.resume-shell{
+  position:relative;
+  width:min(960px,100%);
+  margin:0 auto;
+  padding:18px;
+  border-radius:24px;
+  background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.045));
+  border:1px solid rgba(255,255,255,.1);
+  box-shadow:0 30px 100px rgba(0,0,0,.38);
+  animation:fadeLift .62s cubic-bezier(.2,.8,.2,1) .16s both;
+}
+.resume-shell::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:24px;
+  pointer-events:none;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 36%,rgba(255,255,255,.08));
+  opacity:.65;
+}
+.resume-wrap{position:relative;display:flex;justify-content:center}
+.resume{
+  position:relative;
+  z-index:1;
+  width:210mm;
+  min-height:297mm;
+  max-width:100%;
+  padding:20mm 22mm 18mm;
+  background:var(--paper);
+  color:var(--paper-text);
+  border:1px solid rgba(255,255,255,.7);
+  border-radius:10px;
+  box-shadow:0 18px 60px rgba(0,0,0,.24);
+  transform-origin:top center;
+  transition:box-shadow .25s ease,transform .25s ease,background .25s ease,color .25s ease;
+}
+.resume-shell:hover .resume{transform:translateY(-2px);box-shadow:0 26px 70px rgba(0,0,0,.28)}
+.r-header{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:12px;margin-bottom:14px}
+.r-header-left{flex:1}
+.r-name{font-family:var(--font-display);font-size:24px;font-weight:800;letter-spacing:0;line-height:1.2;margin-bottom:6px;color:var(--paper-text)}
+.r-contact{font-size:11.5px;line-height:1.8;color:var(--paper-muted)}
+.r-contact span{margin-right:4px}
+.r-photo{width:96px;height:128px;object-fit:cover;border-radius:6px;flex-shrink:0;border:1px solid var(--paper-border)}
+.resume[contenteditable="true"]{caret-color:var(--theme-accent)}
+.resume[contenteditable="true"]:focus{outline:2px solid color-mix(in srgb,var(--theme-accent) 72%,transparent);outline-offset:6px}
+.resume [contenteditable="true"],.resume[contenteditable="true"] .r-section-title,.resume[contenteditable="true"] .r-name,.resume[contenteditable="true"] .r-contact,.resume[contenteditable="true"] .r-skill,.resume[contenteditable="true"] .r-cert,.resume[contenteditable="true"] .r-selfeval,.resume[contenteditable="true"] li,.resume[contenteditable="true"] span{cursor:text}
+.resume[contenteditable="true"] .r-section:hover,.resume[contenteditable="true"] .r-header:hover{box-shadow:0 0 0 1px color-mix(in srgb,var(--theme-accent) 30%,transparent);border-radius:6px}
+.photo-placeholder{
+  width:96px;
+  height:128px;
+  flex-shrink:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:10px;
+  border-radius:6px;
+  border:1px dashed var(--paper-border);
+  background:color-mix(in srgb,var(--theme-accent) 7%,transparent);
+  color:var(--paper-muted);
+  font:700 12px/1.45 var(--font);
+  text-align:center;
+  cursor:pointer;
+}
+.photo-placeholder:hover{border-color:var(--theme-accent);color:var(--paper-text)}
+.edit-tip{
+  width:min(960px,100%);
+  margin:0 auto 12px;
+  padding:10px 14px;
+  border-radius:12px;
+  background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.09);
+  color:#b9c8da;
+  font-size:12px;
+  animation:fadeLift .42s cubic-bezier(.2,.8,.2,1) .08s both;
+}
+.saved-toast{
+  position:fixed;
+  right:18px;
+  bottom:18px;
+  z-index:2000;
+  padding:10px 14px;
+  border-radius:12px;
+  background:rgba(15,23,42,.92);
+  border:1px solid rgba(255,255,255,.12);
+  color:#fff;
+  box-shadow:0 14px 40px rgba(0,0,0,.28);
+  opacity:0;
+  transform:translateY(8px);
+  pointer-events:none;
+  transition:opacity .2s ease,transform .2s ease;
+}
+.saved-toast.show{opacity:1;transform:translateY(0)}
+.no-print{}
+.r-section{position:relative;margin-bottom:14px;padding-top:2px}
+.section-delete{
+  position:absolute;
+  top:0;
+  right:0;
+  z-index:3;
+  min-height:24px;
+  padding:0 8px;
+  border-radius:7px;
+  border:1px solid color-mix(in srgb,var(--theme-accent) 22%,transparent);
+  background:color-mix(in srgb,var(--paper) 92%,var(--theme-accent));
+  color:var(--paper-muted);
+  font:700 11px/1 var(--font);
+  cursor:pointer;
+  opacity:.78;
+  transform:translateY(0);
+  transition:opacity .16s ease,transform .16s ease,color .16s ease,border-color .16s ease;
+}
+.r-section:hover .section-delete,.section-delete:focus{opacity:1;transform:translateY(0)}
+.section-delete:hover{color:#ef4444;border-color:#ef4444}
+.r-section-title{
+  font-family:var(--font-display);
+  font-size:13px;
+  font-weight:800;
+  letter-spacing:0;
+  padding-bottom:5px;
+  margin-bottom:8px;
+  color:var(--paper-text);
+  border-bottom:1.5px solid var(--theme-accent);
+}
+.r-edu-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;gap:12px}
+.r-edu-left{display:flex;align-items:baseline;gap:8px}
+.r-edu-school{font-weight:800;font-size:13px}
+.r-edu-detail{color:var(--paper-muted);font-size:12px}
+.r-edu-date{color:var(--paper-muted);font-size:11.5px;white-space:nowrap}
+.r-edu-courses,.r-edu-honors{font-size:11.5px;color:var(--paper-muted);margin:4px 0 8px;line-height:1.7}
+.r-exp-block{margin-bottom:12px}
+.r-exp-header{display:flex;align-items:baseline;gap:10px;margin-bottom:3px}
+.r-exp-company{font-weight:800;font-size:12.5px;color:var(--paper-text)}
+.r-exp-role{color:var(--paper-muted);font-size:12px}
+.r-exp-date{margin-left:auto;color:var(--paper-muted);font-size:11.5px;white-space:nowrap}
+.r-bullets{list-style:none;padding:0;margin:0}
+.r-bullets li,.r-skill,.r-cert,.r-selfeval{font-size:12px;line-height:1.68;color:#3f4b5f}
+.r-bullets li,.r-skill,.r-cert{padding-left:14px;position:relative;margin-bottom:1px}
+.r-bullets li::before,.r-skill::before,.r-cert::before{content:"";position:absolute;left:2px;top:.76em;width:4px;height:4px;border-radius:50%;background:var(--theme-accent)}
+.r-bullets li strong,.r-skill strong{color:var(--paper-text)}
+.r-selfeval{margin:0}
+.r-empty{padding:40px;text-align:center;color:#9aa7b8}
+
+body.theme-simple{--theme-accent:#38bdf8;--theme-accent-2:#6366f1;--paper:#fff;--paper-text:#182033;--paper-muted:#687386;--paper-border:#d8dee8}
+body.theme-business{--theme-accent:#60a5fa;--theme-accent-2:#14b8a6;--paper:#f8fbff;--paper-text:#0f2742;--paper-muted:#50647a;--paper-border:#d9e5f2}
+body.theme-tech{--theme-accent:#a78bfa;--theme-accent-2:#22d3ee;--paper:#0f1421;--paper-text:#edf2ff;--paper-muted:#a7b3c8;--paper-border:#263349}
+body.theme-elegant{--theme-accent:#f0abfc;--theme-accent-2:#fb7185;--paper:#fff9fd;--paper-text:#321244;--paper-muted:#755d7d;--paper-border:#efd8f4}
+body.theme-business{
+  background:
+    linear-gradient(rgba(147,197,253,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(147,197,253,.045) 1px,transparent 1px),
+    radial-gradient(ellipse at 50% 0%,rgba(20,184,166,.12),transparent 42%),
+    linear-gradient(180deg,#07111f 0%,#111b2d 56%,#080b12 100%);
+  background-size:34px 34px,34px 34px,100% 100%,100% 100%;
+}
+body.theme-elegant{
+  background:
+    linear-gradient(rgba(240,171,252,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(240,171,252,.045) 1px,transparent 1px),
+    radial-gradient(ellipse at 50% 0%,rgba(251,113,133,.14),transparent 42%),
+    linear-gradient(180deg,#0e0714 0%,#1d1028 56%,#0a0710 100%);
+  background-size:34px 34px,34px 34px,100% 100%,100% 100%;
+}
+body.theme-tech .r-bullets li,body.theme-tech .r-skill,body.theme-tech .r-cert,body.theme-tech .r-selfeval,body.theme-tech .r-edu-courses,body.theme-tech .r-edu-honors{color:#c3ccdc}
+body.theme-tech .r-section-title{color:#f3f6ff}
+body.theme-tech .resume{border-color:rgba(167,139,250,.18);box-shadow:0 22px 70px rgba(0,0,0,.4),0 0 0 1px rgba(167,139,250,.08)}
+body.theme-elegant .resume{box-shadow:0 22px 70px rgba(251,113,133,.18),0 0 0 1px rgba(240,171,252,.1)}
+
+@keyframes fadeLift{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes barIn{from{opacity:0;transform:translate(-50%,-14px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(max-width:900px){
+  .toolbar{top:8px;width:calc(100% - 16px);flex-wrap:wrap;height:auto}
+  .toolbar-brand{min-width:auto}
+  .stage{padding-top:126px}
+  .preview-hero{grid-template-columns:1fr}
+  .preview-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stage-note{display:none}
+}
+@media(max-width:640px){
+  .theme-switcher{order:10;width:100%;justify-content:space-between}
+  .theme-btn{flex:1;min-width:0}
+  .preview-title{font-size:30px}
+  .resume-shell{padding:8px;border-radius:16px}
+  .resume{padding:14mm 10mm 12mm;border-radius:6px}
+  .r-header,.r-edu-row,.r-exp-header{flex-direction:column;align-items:flex-start;gap:4px}
+  .r-exp-date{margin-left:0}
+  .r-photo{align-self:center}
+}
+html.embed-mode body{background:#070b13}
+html.embed-mode body::before,html.embed-mode body::after,html.embed-mode .toolbar,html.embed-mode .preview-hero{display:none!important}
+html.embed-mode .stage{padding:18px;min-height:100vh}
+html.embed-mode .resume-shell{width:min(960px,100%);padding:16px;margin:0 auto}
+html.embed-mode .resume-shell:hover .resume{transform:none}
+html.embed-mode .resume{animation:fadeLift .35s cubic-bezier(.2,.8,.2,1) both}
+@media(max-width:640px){
+  html.embed-mode .stage{padding:8px}
+  html.embed-mode .resume-shell{padding:8px}
+}
+@media print{
+  body,body.theme-business,body.theme-elegant,body.theme-tech{background:#fff!important;color:#111}
+  body::before,body::after,.toolbar,.preview-hero,.edit-tip,.saved-toast,.no-print{display:none!important}
+  .stage{padding:0;width:100%}
+  .resume-shell{padding:0;border:0;background:transparent;box-shadow:none;border-radius:0}
+  .resume-shell::before{display:none}
+  .resume{box-shadow:none!important;border:0;border-radius:0;width:100%;max-width:none;margin:0;transform:none!important;background:#fff!important;color:#111!important}
+}
+</style>
+</head>
+<body class="theme-tech">
+<a href="#resume" class="skip-link">跳转到简历内容</a>
+<div class="toolbar" role="toolbar" aria-label="简历预览工具栏">
+  <a class="back-link" href="index.html">返回主页</a>
+  <div class="toolbar-brand">Resume Preview</div>
+  <div class="toolbar-sep"></div>
+  <div class="theme-switcher" aria-label="主题切换">
+    <button class="theme-btn" onclick="setTheme('simple')" id="btn-simple" aria-label="切换到简约主题" aria-pressed="false">简约</button>
+    <button class="theme-btn" onclick="setTheme('business')" id="btn-business" aria-label="切换到商务主题" aria-pressed="false">商务</button>
+    <button class="theme-btn active" onclick="setTheme('tech')" id="btn-tech" aria-label="切换到科技主题" aria-pressed="true">科技</button>
+    <button class="theme-btn" onclick="setTheme('elegant')" id="btn-elegant" aria-label="切换到优雅主题" aria-pressed="false">优雅</button>
+  </div>
+  <div class="toolbar-spacer"></div>
+  <div class="stage-note">可编辑预览 · 打印时自动隐藏界面</div>
+  <button class="print-btn" onclick="window.print()" aria-label="导出PDF文件">导出 PDF</button>
+</div>
+<main class="stage" id="main-content">
+  <section class="preview-hero" aria-label="预览说明">
+    <div>
+      <div class="eyebrow">Template Preview</div>
+      <h1 class="preview-title">选择风格后，即刻预览完整简历版式</h1>
+      <p class="preview-subtitle">保留主页面的暗色质感和轻动效，同时让简历正文保持纸张级可读性，适合浏览、编辑和导出。</p>
+    </div>
+    <div class="preview-meta" aria-label="模板特性">
+      <div class="meta-card"><span class="meta-label">主题</span><span class="meta-value">4 套</span></div>
+      <div class="meta-card"><span class="meta-label">输出</span><span class="meta-value">HTML/PDF</span></div>
+    </div>
+  </section>
+  <div class="edit-tip no-print">可直接点击简历文字修改；补充照片、添加模块、保存 HTML 和导出 PDF 请使用上方工具栏。</div>
+  <section class="resume-shell" aria-label="简历展示区域">
+    <div class="resume-wrap">
+      <article class="resume" id="resume" role="document" aria-label="简历内容" contenteditable="true" spellcheck="false"></article>
+    </div>
+  </section>
+</main>
+<input class="no-print" id="photo-input" type="file" accept="image/*" hidden>
+<div class="saved-toast no-print" id="saved-toast">已保存</div>
+<script>
+var embedMode=location.search.indexOf('embed=1')!==-1;
+if(embedMode)document.documentElement.classList.add('embed-mode');
+var EDIT_CACHE_KEY='resume-edited-html';
+var editCacheKey=EDIT_CACHE_KEY;
+function setTheme(t){
+  document.body.className='theme-'+t;
+  document.querySelectorAll('.theme-btn').forEach(b=>{
+    const isActive=b.id==='btn-'+t;
+    b.classList.toggle('active',isActive);
+    b.setAttribute('aria-pressed',isActive);
+  });
+  localStorage.setItem('resume-theme',t);
+}
+function esc(s){return s==null?'':String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function escAttr(s){return esc(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+function firstText(v){
+  if(v==null)return '';
+  if(typeof v==='string')return v.trim();
+  if(Array.isArray(v))return v.map(firstText).filter(Boolean).join(' ');
+  if(typeof v==='object')return Object.keys(v).map(k=>firstText(v[k])).filter(Boolean).join(' ');
+  return String(v).trim();
+}
+function photoCandidate(d){
+  return ['photo_b64','photo','photo_path','avatar','headshot'].map(k=>firstText(d&&d[k])).find(Boolean)||'';
+}
+function isLocalPhotoPath(src){return /^[a-zA-Z]:[\\/]/.test(src)||/^\\\\/.test(src)}
+function photoSrc(d){
+  const src=photoCandidate(d);
+  if(!src)return '';
+  if(/^data:image\//i.test(src)||/^https?:\/\//i.test(src)||/^\.{0,2}\//.test(src)||/^[^:]+\.(png|jpe?g|webp|gif|bmp)$/i.test(src))return src.replace(/\\/g,'/');
+  return '';
+}
+function showToast(text){
+  const t=document.getElementById('saved-toast');
+  if(!t)return;
+  t.textContent=text||'已保存';
+  t.classList.add('show');
+  clearTimeout(showToast.timer);
+  showToast.timer=setTimeout(()=>t.classList.remove('show'),1800);
+}
+function cacheEditedResume(){
+  const r=document.getElementById('resume');
+  if(!r)return;
+  try{localStorage.setItem(editCacheKey,r.innerHTML)}catch(e){}
+}
+function addSectionControls(){
+  document.querySelectorAll('.section-delete').forEach(b=>b.remove());
+  document.querySelectorAll('#resume .r-section').forEach(section=>{
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.className='section-delete no-print';
+    btn.textContent='删除模块';
+    btn.contentEditable='false';
+    btn.setAttribute('aria-label','删除当前模块');
+    btn.addEventListener('click',function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      deleteSection(btn);
+    });
+    section.appendChild(btn);
+  });
+}
+function deleteSection(btn){
+  const section=btn&&btn.closest('.r-section');
+  if(!section)return;
+  section.remove();
+  cacheEditedResume();
+  showToast('已删除模块');
+}
+function restoreEditedResume(){
+  const r=document.getElementById('resume');
+  if(!r)return false;
+  let cached='';
+  try{cached=localStorage.getItem(editCacheKey)||''}catch(e){}
+  if(!cached)return false;
+  r.innerHTML=cached;
+  addSectionControls();
+  return true;
+}
+function triggerPhotoUpload(){
+  const input=document.getElementById('photo-input');
+  if(input)input.click();
+}
+function setResumePhoto(src){
+  const header=document.querySelector('.r-header');
+  if(!header||!src)return;
+  let img=header.querySelector('.r-photo');
+  const placeholder=header.querySelector('.photo-placeholder');
+  if(!img){
+    img=document.createElement('img');
+    img.className='r-photo';
+    img.alt='证件照';
+    img.contentEditable='false';
+    header.appendChild(img);
+  }
+  img.src=src;
+  if(placeholder)placeholder.remove();
+  cacheEditedResume();
+  showToast('照片已补充');
+}
+document.getElementById('photo-input').addEventListener('change',function(){
+  const file=this.files&&this.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>setResumePhoto(reader.result);
+  reader.readAsDataURL(file);
+  this.value='';
+});
+function addEditableSection(){
+  const r=document.getElementById('resume');
+  const section=document.createElement('div');
+  section.className='r-section';
+  section.innerHTML='<div class="r-section-title">新增模块</div><div class="r-skill"><strong>标题：</strong>点击这里输入内容</div>';
+  r.appendChild(section);
+  addSectionControls();
+  cacheEditedResume();
+  section.scrollIntoView({behavior:'smooth',block:'center'});
+  showToast('已添加模块，可直接编辑');
+}
+function saveEditedResume(){
+  const r=document.getElementById('resume');
+  if(!r)return;
+  const html='<!DOCTYPE html>'+document.documentElement.outerHTML;
+  cacheEditedResume();
+  const blob=new Blob([html],{type:'text/html;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=((document.querySelector('.r-name')||{}).textContent||'resume').trim()+'_edited.html';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},0);
+  showToast('已保存 HTML');
+}
+function printResume(){window.print()}
+function render(d){
+  const r=document.getElementById('resume');
+  editCacheKey=EDIT_CACHE_KEY+':'+encodeURIComponent((d.name||'resume')+'|'+(d.phone||''));
+  let h='';
+  h+='<div class="r-header"><div class="r-header-left">';
+  h+='<div class="r-name">'+esc(d.name)+'</div>';
+  h+='<div class="r-contact">';
+  const cp=[];
+  const row1=[];
+  const row2=[];
+  if(d.birth_date||d.birthday)row1.push('出生年月：'+esc(d.birth_date||d.birthday));
+  if(d.phone)row1.push('联系电话：'+esc(d.phone));
+  if(d.birthplace||d.address)row2.push('籍贯：'+esc(d.birthplace||d.address));
+  if(d.email)row2.push('邮箱：'+esc(d.email));
+  if(row1.length)cp.push(row1.join('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'));
+  if(row2.length)cp.push(row2.join('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'));
+  h+=cp.join('<br>');
+  h+='</div></div>';
+  const photo=photoSrc(d);
+  if(photo)h+='<img class="r-photo" src="'+escAttr(photo)+'" alt="证件照">';
+  else h+='<button class="photo-placeholder no-print" type="button" contenteditable="false" onclick="triggerPhotoUpload()">补充<br>证件照</button>';
+  h+='</div>';
+  if(d.education){
+    const eds=Array.isArray(d.education)?d.education:[d.education];
+    h+='<div class="r-section"><div class="r-section-title">教育背景</div>';
+    eds.forEach(e=>{
+      h+='<div class="r-edu-row"><div class="r-edu-left"><span class="r-edu-school">'+esc(e.school)+'</span><span class="r-edu-detail">'+esc(e.major||'')+(e.degree?' · '+esc(e.degree):'')+'</span></div><span class="r-edu-date">'+esc(e.period)+'</span></div>';
+      if(e.courses&&e.courses.length)h+='<div class="r-edu-courses">• 主修课程：'+e.courses.map(c=>esc(c)).join('，')+'</div>';
+      if(e.honors)h+='<div class="r-edu-honors">• 奖项荣誉：'+esc(e.honors)+'</div>';
+    });
+    h+='</div>';
+  }
+  if(d.experience&&d.experience.length){
+    const groups={};
+    d.experience.forEach(e=>{
+      const sec=e.section||'经历';
+      if(!groups[sec])groups[sec]=[];
+      groups[sec].push(e);
+    });
+    const order=['实习经历','项目经历','校园经历','经历'];
+    Object.keys(groups).forEach(k=>{if(!order.includes(k))order.push(k)});
+    order.forEach(sec=>{
+      const list=groups[sec];
+      if(!list||!list.length)return;
+      h+='<div class="r-section"><div class="r-section-title">'+esc(sec)+'</div>';
+      list.forEach(e=>{
+        h+='<div class="r-exp-block">';
+        h+='<div class="r-exp-header"><span class="r-exp-company">'+esc(e.company)+'</span>';
+        if(e.role)h+='<span class="r-exp-role">'+esc(e.role)+'</span>';
+        h+='<span class="r-exp-date">'+esc(e.period)+'</span></div>';
+        if(e.narrative){
+          h+='<ul class="r-bullets">';
+          if(e.narrative.intro)h+='<li><strong>项目简介：</strong>'+esc(e.narrative.intro)+'</li>';
+          if(e.narrative.process&&e.narrative.process.length){
+            h+='<li><strong>项目过程：</strong></li>';
+            e.narrative.process.forEach((p,i)=>{
+              const nums=['①','②','③','④','⑤','⑥','⑦','⑧','⑨'];
+              const stepName=esc(p.step||'');
+              const stepDesc=esc(p.desc||p.detail||p.text||'');
+              const stepText=stepName&&stepDesc ? stepName+'：'+stepDesc : (stepName||stepDesc);
+              h+='<li><strong>'+nums[i]+'步骤：</strong>'+stepText+'</li>';
+            });
+          }
+          if(e.narrative.result)h+='<li><strong>项目成果：</strong>'+esc(e.narrative.result)+'</li>';
+          h+='</ul>';
+        }else if(e.bullets&&e.bullets.length){
+          h+='<ul class="r-bullets">';
+          e.bullets.forEach(b=>{h+='<li><strong>'+(b.label?esc(b.label)+'：':'')+'</strong>'+esc(b.text||b)+'</li>'});
+          h+='</ul>';
+        }
+        h+='</div>';
+      });
+      h+='</div>';
+    });
+  }
+  if(d.skills&&d.skills.length){
+    h+='<div class="r-section"><div class="r-section-title">技能特长</div>';
+    d.skills.forEach(s=>{h+='<div class="r-skill"><strong>'+(s.label?esc(s.label)+'：':'')+'</strong>'+esc(s.text||s)+'</div>'});
+    h+='</div>';
+  }
+  if(d.certificates&&d.certificates.length){
+    h+='<div class="r-section"><div class="r-section-title">证书荣誉</div>';
+    d.certificates.forEach(c=>{h+='<div class="r-cert">'+esc(c)+'</div>'});
+    h+='</div>';
+  }
+  if(d.self_evaluation){
+    h+='<div class="r-section"><div class="r-section-title">自我评价</div>';
+    if(Array.isArray(d.self_evaluation)){
+      d.self_evaluation.forEach(s=>{h+='<div class="r-skill"><strong>'+(s.label?esc(s.label)+'：':'')+'</strong>'+esc(s.text||s)+'</div>'});
+    }else{
+      h+='<p class="r-selfeval">'+esc(d.self_evaluation)+'</p>';
+    }
+    h+='</div>';
+  }
+  r.innerHTML=h;
+  r.addEventListener('input',cacheEditedResume);
+  if(!restoreEditedResume())addSectionControls();
+}
+document.addEventListener('pointermove',e=>{
+  document.body.style.setProperty('--mx',Math.round(e.clientX/window.innerWidth*100)+'%');
+  document.body.style.setProperty('--my',Math.round(e.clientY/window.innerHeight*100)+'%');
+},{passive:true});
+try{render({"__demo_notice": "DEMO DATA ONLY. Do not copy this content into a user's resume. Use the user's source resume/JSON and references/template-schema.md instead.", "name": "李明轩", "phone": "13800000000", "email": "demo.resume@example.com", "birthplace": "浙江省杭州市", "objective": "前端开发工程师", "education": [{"school": "东湖应用技术学院", "major": "计算机科学与技术", "degree": "本科", "period": "2026届", "courses": ["Web前端开发", "Vue前端技术", "Java程序设计", "Python程序设计", "数据库原理及应用", "Linux系统高级应用", "人工智能及应用"], "honors": "连续两年获得校级学习进步奖"}], "experience": [{"section": "项目经历", "company": "社团活动报名与通知系统", "role": "前端开发", "period": "2025.03-2025.06", "narrative": {"intro": "面向校内社团的活动报名与通知管理系统，支持活动发布、报名收集、名单导出和状态提醒。技术栈：Vue3 + TypeScript + Element Plus + Mock API。", "process": [{"step": "页面结构搭建", "desc": "基于 Vue3 组件化拆分活动列表、报名表单、报名记录和通知弹窗，形成可复用页面模块"}, {"step": "交互流程联调", "desc": "使用 Mock API 梳理发布、报名、取消报名和名单筛选流程，完成表单校验与异常提示"}, {"step": "展示与交付整理", "desc": "整理项目演示页面、组件说明和测试用例清单，便于答辩展示和后续扩展"}], "result": "完成可演示的前端原型与交互闭环，覆盖活动发布、报名、筛选和导出等核心场景"}}], "skills": [{"label": "前端语言与框架", "text": "熟悉HTML5/CSS/JavaScript，Vue3及其生态，了解组件化、响应式开发"}, {"label": "工程工具", "text": "了解 Git、VSCode、Vite 和浏览器调试工具，能够进行基础项目搭建与问题定位"}, {"label": "接口与数据处理", "text": "了解 RESTful 接口、Mock 数据和表单校验流程，能够配合后端完成接口联调"}, {"label": "页面体验", "text": "具备基础响应式布局、组件状态管理和错误提示设计经验"}], "certificates": ["校级 Web 前端基础能力竞赛 三等奖", "普通话水平测试 二级乙等"], "self_evaluation": [{"label": "学习能力", "text": "能够围绕项目目标快速学习组件库、接口联调和浏览器调试方法，并落实到可演示产物"}, {"label": "协作意识", "text": "重视需求确认、进度同步和文档整理，适应小组项目中的跨角色沟通"}, {"label": "工程习惯", "text": "关注页面结构、命名规范和可维护性，愿意在反馈中持续优化细节"}], "missing_info": ["请补充社团活动报名与通知系统是否有真实用户、使用范围或课程/比赛背景。", "请确认项目中是否有后端接口、部署地址或截图材料，可用于增强结果可信度。"], "evidence_notes": ["工程工具能力目前主要由项目描述支撑，若有 Git 提交记录或协作文档，可进一步增强证据链。"], "optimization_notes": ["如投递前端开发岗位，建议补充组件数量、接口数量、页面截图或性能/体验优化细节。"]})}catch(e){console.error(e)}
+</script>
+</body>
+</html>

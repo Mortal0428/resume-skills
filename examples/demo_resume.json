@@ -1,0 +1,69 @@
+{
+  "__demo_notice": "DEMO DATA ONLY. Do not copy this content into a user's resume. Use the user's source resume/JSON and references/template-schema.md instead.",
+  "name": "李明轩",
+  "phone": "13800000000",
+  "email": "demo.resume@example.com",
+  "birthplace": "浙江省杭州市",
+  "objective": "前端开发工程师",
+  "education": [
+    {
+      "school": "东湖应用技术学院",
+      "major": "计算机科学与技术",
+      "degree": "本科",
+      "period": "2026届",
+      "courses": ["Web前端开发", "Vue前端技术", "Java程序设计", "Python程序设计", "数据库原理及应用", "Linux系统高级应用", "人工智能及应用"],
+      "honors": "连续两年获得校级学习进步奖"
+    }
+  ],
+  "experience": [
+    {
+      "section": "项目经历",
+      "company": "社团活动报名与通知系统",
+      "role": "前端开发",
+      "period": "2025.03-2025.06",
+      "narrative": {
+        "intro": "面向校内社团的活动报名与通知管理系统，支持活动发布、报名收集、名单导出和状态提醒。技术栈：Vue3 + TypeScript + Element Plus + Mock API。",
+        "process": [
+          {
+            "step": "页面结构搭建",
+            "desc": "基于 Vue3 组件化拆分活动列表、报名表单、报名记录和通知弹窗，形成可复用页面模块"
+          },
+          {
+            "step": "交互流程联调",
+            "desc": "使用 Mock API 梳理发布、报名、取消报名和名单筛选流程，完成表单校验与异常提示"
+          },
+          {
+            "step": "展示与交付整理",
+            "desc": "整理项目演示页面、组件说明和测试用例清单，便于答辩展示和后续扩展"
+          }
+        ],
+        "result": "完成可演示的前端原型与交互闭环，覆盖活动发布、报名、筛选和导出等核心场景"
+      }
+    }
+  ],
+  "skills": [
+    {"label": "前端语言与框架", "text": "熟悉HTML5/CSS/JavaScript，Vue3及其生态，了解组件化、响应式开发"},
+    {"label": "工程工具", "text": "了解 Git、VSCode、Vite 和浏览器调试工具，能够进行基础项目搭建与问题定位"},
+    {"label": "接口与数据处理", "text": "了解 RESTful 接口、Mock 数据和表单校验流程，能够配合后端完成接口联调"},
+    {"label": "页面体验", "text": "具备基础响应式布局、组件状态管理和错误提示设计经验"}
+  ],
+  "certificates": [
+    "校级 Web 前端基础能力竞赛 三等奖",
+    "普通话水平测试 二级乙等"
+  ],
+  "self_evaluation": [
+    {"label": "学习能力", "text": "能够围绕项目目标快速学习组件库、接口联调和浏览器调试方法，并落实到可演示产物"},
+    {"label": "协作意识", "text": "重视需求确认、进度同步和文档整理，适应小组项目中的跨角色沟通"},
+    {"label": "工程习惯", "text": "关注页面结构、命名规范和可维护性，愿意在反馈中持续优化细节"}
+  ],
+  "missing_info": [
+    "请补充社团活动报名与通知系统是否有真实用户、使用范围或课程/比赛背景。",
+    "请确认项目中是否有后端接口、部署地址或截图材料，可用于增强结果可信度。"
+  ],
+  "evidence_notes": [
+    "工程工具能力目前主要由项目描述支撑，若有 Git 提交记录或协作文档，可进一步增强证据链。"
+  ],
+  "optimization_notes": [
+    "如投递前端开发岗位，建议补充组件数量、接口数量、页面截图或性能/体验优化细节。"
+  ]
+}

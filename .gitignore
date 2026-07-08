@@ -1,0 +1,22 @@
+output/
+test_output/
+dist/
+tmp/
+temp/
+.tasks/
+
+__pycache__/
+*.py[cod]
+*$py.class
+
+.env
+.env.*
+
+.DS_Store
+Thumbs.db
+
+*.log
+*.tmp
+
+# Generated screenshots are usually local docs assets until intentionally added.
+screenshots/

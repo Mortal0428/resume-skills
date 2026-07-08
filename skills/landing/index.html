@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>简历优化引擎</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:#0a0a0a;color:#f5f5f7;font-family:system-ui,sans-serif;overflow-x:hidden}
+body.viewer-open{overflow:hidden}
+canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:1}
+.content{position:relative;z-index:2}
+
+/* Navigation */
+nav{position:fixed;top:0;width:100%;padding:16px 32px;background:rgba(0,0,0,.7);backdrop-filter:blur(10px);z-index:1000;display:flex;justify-content:space-between;align-items:center}
+nav a{color:#fff;text-decoration:none;font-size:14px;transition:color .3s}
+nav a:hover{color:#2997ff}
+
+/* Hero Section */
+.hero{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;position:relative}
+.hero::before{content:'';position:absolute;top:50%;left:50%;width:600px;height:600px;background:radial-gradient(circle,rgba(41,151,255,.15) 0%,transparent 70%);transform:translate(-50%,-50%);z-index:-1}
+h1{font-size:clamp(40px,8vw,72px);margin-bottom:20px;font-weight:700;animation:fadeInUp .8s ease-out}
+h1 span{color:#2997ff}
+.sub{color:#888;font-size:clamp(16px,2vw,20px);margin-bottom:40px;max-width:500px;line-height:1.6;animation:fadeInUp .8s ease-out .2s both}
+.btn-group{animation:fadeInUp .8s ease-out .4s both}
+.btn{padding:14px 32px;border-radius:980px;font-size:15px;font-weight:600;text-decoration:none;margin:0 10px;transition:all .3s}
+.btn:hover{transform:translateY(-2px)}
+.btn-primary{background:#2997ff;color:#fff;box-shadow:0 0 20px rgba(41,151,255,.3)}
+.btn-primary:hover{background:#4aabff;box-shadow:0 4px 24px rgba(41,151,255,.4)}
+.btn-secondary{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2)}
+.btn-secondary:hover{background:rgba(255,255,255,.15)}
+.scroll-hint{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);animation:float 2s ease-in-out infinite;opacity:.5}
+.scroll-hint svg{width:28px;height:28px;stroke:#fff;stroke-width:2;fill:none}
+
+/* Sections */
+.section{padding:80px 20px;text-align:center}
+.section h2{font-size:clamp(28px,5vw,44px);margin-bottom:12px;font-weight:700}
+.section .desc{font-size:17px;color:rgba(255,255,255,.55);max-width:420px;margin:0 auto 48px;line-height:1.6}
+
+/* Style Cards Grid */
+.styles-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;max-width:1060px;margin:0 auto;perspective:1200px}
+@media(max-width:768px){.styles-grid{grid-template-columns:repeat(2,1fr);gap:12px}}
+
+/* Style Card */
+.style-card{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:3/4;cursor:pointer;transition:transform .5s cubic-bezier(.23,1,.32,1),box-shadow .5s;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);backdrop-filter:blur(40px) saturate(150%);-webkit-backdrop-filter:blur(40px) saturate(150%);transform-style:preserve-3d;will-change:transform}
+.style-card:hover{box-shadow:0 20px 60px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.10) inset}
+.style-card:hover .card-label{opacity:1;transform:translateY(0)}
+.style-card:hover .card-preview{opacity:.95}
+
+/* Card Glow */
+.card-glow{position:absolute;inset:-1px;border-radius:16px;opacity:0;transition:opacity .5s;pointer-events:none;z-index:0}
+
+/* Card Preview (简历缩略图) */
+.card-preview{position:absolute;inset:14px;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;z-index:1;transition:opacity .4s;opacity:.75}
+.cp-header{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.06)}
+.cp-name{font-size:13px;font-weight:700;margin-bottom:2px}
+.cp-contact{font-size:10px;color:rgba(255,255,255,.45)}
+.cp-body{flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.cp-section{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding-bottom:4px;border-bottom:1px solid rgba(255,255,255,.08)}
+.cp-line{height:4px;border-radius:2px;background:rgba(255,255,255,.08)}
+.cp-line.short{width:70%}
+.cp-line.med{width:85%}
+.cp-line.long{width:95%}
+
+/* Card Label */
+.card-label{position:absolute;bottom:0;left:0;right:0;padding:18px;background:linear-gradient(transparent,rgba(0,0,0,.75));opacity:0;transition:all .4s cubic-bezier(.23,1,.32,1);transform:translateY(6px);z-index:2}
+.card-label h3{font-size:18px;font-weight:700;margin-bottom:4px}
+.card-label p{font-size:12px;color:rgba(255,255,255,.55);line-height:1.4}
+
+/* Theme Colors */
+.theme-simple .card-preview{background:#fafafa}
+.theme-simple .cp-name{color:#1a1a1a}
+.theme-simple .cp-contact{color:#999}
+.theme-simple .cp-section{color:#888;border-bottom-color:rgba(0,0,0,.08)}
+.theme-simple .cp-line{background:rgba(0,0,0,.06)}
+.theme-simple .card-glow{background:linear-gradient(135deg,rgba(255,255,255,.1),transparent 60%)}
+
+.theme-business .card-preview{background:linear-gradient(160deg,#0f1d33,#0a1220)}
+.theme-business .cp-name{color:#93c5fd}
+.theme-business .cp-contact{color:#475569}
+.theme-business .cp-section{color:#60a5fa;border-bottom-color:rgba(96,165,250,.15)}
+.theme-business .cp-line{background:rgba(96,165,250,.1)}
+.theme-business .card-glow{background:linear-gradient(135deg,rgba(96,165,250,.15),transparent 60%)}
+
+.theme-tech .card-preview{background:linear-gradient(160deg,#12101f,#0c0a16)}
+.theme-tech .cp-name{color:#c4b5fd}
+.theme-tech .cp-contact{color:#4b5563}
+.theme-tech .cp-section{color:#a78bfa;border-bottom-color:rgba(167,139,250,.15)}
+.theme-tech .cp-line{background:rgba(167,139,250,.08)}
+.theme-tech .card-glow{background:linear-gradient(135deg,rgba(167,139,250,.15),transparent 60%)}
+
+.theme-elegant .card-preview{background:linear-gradient(160deg,#1e1229,#151020)}
+.theme-elegant .cp-name{color:#f9a8d4}
+.theme-elegant .cp-contact{color:#525252}
+.theme-elegant .cp-section{color:#f472b6;border-bottom-color:rgba(244,114,182,.15)}
+.theme-elegant .cp-line{background:rgba(244,114,182,.08)}
+.theme-elegant .card-glow{background:linear-gradient(135deg,rgba(244,114,182,.15),transparent 60%)}
+
+/* Features */
+.features-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;max-width:1000px;margin:0 auto}
+@media(max-width:768px){.features-grid{grid-template-columns:repeat(2,1fr)}}
+.feature{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:30px;text-align:left;transition:transform .3s,box-shadow .3s}
+.feature:hover{transform:translateY(-5px);box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.feature h3{margin-bottom:10px;font-size:18px}
+.feature p{color:rgba(255,255,255,.55);font-size:14px}
+
+/* Footer */
+footer{text-align:center;padding:40px;color:rgba(255,255,255,.35);font-size:13px;border-top:1px solid rgba(255,255,255,.08)}
+
+/* Animations */
+@keyframes fadeInUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="content">
+<nav>
+<a href="#">Resume Optimizer</a>
+<div><a href="#styles">风格选择</a> &nbsp;&nbsp; <a href="#features">核心功能</a> &nbsp;&nbsp; <a href="#" onclick="openComparison(event)">优化对比</a></div>
+</nav>
+
+<!-- Hero Cover -->
+<section class="hero">
+<h1>智能简历<span>优化引擎</span></h1>
+<p class="sub">上传简历，AI 自动分析优化，一键生成专业 HTML 简历。支持 4 种主题风格。</p>
+<div class="btn-group">
+<a href="#styles" class="btn btn-primary">选择风格</a>
+<a href="#" class="btn btn-secondary" onclick="openComparison(event)">查看优化对比</a>
+</div>
+<div class="scroll-hint"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg></div>
+</section>
+
+<!-- Style Cards -->
+<section class="section" id="styles">
+<h2>四种风格，随心选择</h2>
+<p class="desc">每种风格适配不同行业与岗位的视觉语言</p>
+<div class="styles-grid">
+
+<!-- 简约 -->
+<div class="style-card theme-simple" onclick="selectStyle('simple', event)">
+  <div class="card-glow"></div>
+  <div class="card-preview">
+    <div class="cp-header"><div class="cp-name">张三</div><div class="cp-contact">138-0000-0000 · zhang@email.com</div></div>
+    <div class="cp-body">
+      <div class="cp-section">教育背景</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div>
+      <div class="cp-section">实习经历</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div><div class="cp-line short"></div>
+      <div class="cp-section">项目经历</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div><div class="cp-line short"></div>
+    </div>
+  </div>
+  <div class="card-label"><h3>简约</h3><p>通用岗位 · ATS 友好</p></div>
+</div>
+
+<!-- 商务 -->
+<div class="style-card theme-business" onclick="selectStyle('business', event)">
+  <div class="card-glow"></div>
+  <div class="card-preview">
+    <div class="cp-header"><div class="cp-name">李四</div><div class="cp-contact">139-0000-0000 · li@email.com</div></div>
+    <div class="cp-body">
+      <div class="cp-section">教育背景</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div>
+      <div class="cp-section">实习经历</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div><div class="cp-line short"></div>
+      <div class="cp-section">技能特长</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div>
+    </div>
+  </div>
+  <div class="card-label"><h3>商务</h3><p>金融/咨询 · 稳重专业</p></div>
+</div>
+
+<!-- 科技 -->
+<div class="style-card theme-tech" onclick="selectStyle('tech', event)">
+  <div class="card-glow"></div>
+  <div class="card-preview">
+    <div class="cp-header"><div class="cp-name">王五</div><div class="cp-contact">137-0000-0000 · wang@email.com</div></div>
+    <div class="cp-body">
+      <div class="cp-section">技能特长</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div><div class="cp-line short"></div>
+      <div class="cp-section">项目经历</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div><div class="cp-line short"></div>
+      <div class="cp-section">证书荣誉</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div>
+    </div>
+  </div>
+  <div class="card-label"><h3>科技</h3><p>工程师/AI · 暗色布局</p></div>
+</div>
+
+<!-- 优雅 -->
+<div class="style-card theme-elegant" onclick="selectStyle('elegant', event)">
+  <div class="card-glow"></div>
+  <div class="card-preview">
+    <div class="cp-header"><div class="cp-name">赵六</div><div class="cp-contact">136-0000-0000 · zhao@email.com</div></div>
+    <div class="cp-body">
+      <div class="cp-section">自我评价</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div>
+      <div class="cp-section">项目经历</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div><div class="cp-line short"></div>
+      <div class="cp-section">证书荣誉</div>
+      <div class="cp-line long"></div><div class="cp-line med"></div>
+    </div>
+  </div>
+  <div class="card-label"><h3>优雅</h3><p>创意/设计 · 高端质感</p></div>
+</div>
+
+</div>
+</section>
+
+<!-- Features -->
+<section class="section" id="features">
+<h2>核心功能</h2>
+<p class="desc">从内容到视觉，全方位提升竞争力</p>
+<div class="features-grid">
+<div class="feature"><h3>📖 智能读取</h3><p>支持 PDF、DOCX、TXT、图片等多种格式，自动提取简历内容</p></div>
+<div class="feature"><h3>🤖 AI 优化</h3><p>智能分析简历内容并自动改写，提升专业度</p></div>
+<div class="feature"><h3>🎯 JD 匹配</h3><p>拆解岗位需求，量化简历与岗位的匹配度</p></div>
+<div class="feature"><h3>🎨 主题生成</h3><p>一键生成 4 种专业主题，适配不同行业</p></div>
+<div class="feature"><h3>📥 一键导出</h3><p>支持 HTML 预览和 PDF 导出</p></div>
+<div class="feature"><h3>🔒 隐私安全</h3><p>本地处理，数据不上传</p></div>
+</div>
+</section>
+
+<footer>Resume Optimizer - AI 驱动的简历优化引擎</footer>
+</div>
+
+<script>
+// Particle System
+var c=document.getElementById("c"),ctx=c.getContext("2d");
+function resize(){c.width=innerWidth;c.height=innerHeight}
+resize();
+window.onresize=resize;
+
+var particles=[];
+for(var i=0;i<100;i++){
+particles.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,s:Math.random()*2+1,vx:(Math.random()-.5)*.5,vy:(Math.random()-.5)*.5,a:Math.random()*.5+.2});
+}
+
+function draw(){
+ctx.clearRect(0,0,c.width,c.height);
+for(var i=0;i<particles.length;i++){
+var p=particles[i];
+p.x+=p.vx;p.y+=p.vy;
+if(p.x<0||p.x>c.width)p.vx*=-1;
+if(p.y<0||p.y>c.height)p.vy*=-1;
+ctx.beginPath();ctx.arc(p.x,p.y,p.s,0,Math.PI*2);ctx.fillStyle="rgba(255,255,255,"+p.a+")";ctx.fill();
+for(var j=i+1;j<particles.length;j++){
+var dx=p.x-particles[j].x,dy=p.y-particles[j].y,d=Math.sqrt(dx*dx+dy*dy);
+if(d<120){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(particles[j].x,particles[j].y);ctx.strokeStyle="rgba(255,255,255,"+(1-d/120)*0.2+")";ctx.stroke()}}
+}
+requestAnimationFrame(draw);
+}
+draw();
+
+// 3D Card Tilt Effect
+document.querySelectorAll('.style-card').forEach(function(card){
+card.addEventListener('mousemove',function(e){
+var r=card.getBoundingClientRect();
+var x=(e.clientX-r.left)/r.width-0.5;
+var y=(e.clientY-r.top)/r.height-0.5;
+card.style.transform='perspective(800px) rotateY('+(x*15)+'deg) rotateX('+(-y*15)+'deg) scale(1.03)';
+var glow=card.querySelector('.card-glow');
+if(glow){
+glow.style.background='radial-gradient(circle 280px at '+(e.clientX-r.left)+'px '+(e.clientY-r.top)+'px, rgba(255,255,255,.1), transparent 70%)';
+glow.style.opacity='1';
+}
+});
+
+card.addEventListener('mouseleave',function(){
+card.style.transform='perspective(800px) rotateY(0) rotateX(0) scale(1)';
+var glow=card.querySelector('.card-glow');
+if(glow)glow.style.opacity='0';
+});
+});
+
+// Style Selection
+var selectedStyle='',lastScrollY=0;
+var styleNames={simple:'简约',business:'商务',tech:'科技',elegant:'优雅'};
+function selectStyle(s,event){
+if(event)event.preventDefault();
+selectedStyle=s;
+if(!document.body.classList.contains('viewer-open'))lastScrollY=window.scrollY||document.documentElement.scrollTop||0;
+document.querySelectorAll('.style-card').forEach(function(card){card.classList.remove('active')});
+var activeCard=document.querySelector('.style-card.theme-'+s);
+if(activeCard)activeCard.classList.add('active');
+var viewer=document.getElementById('resume-viewer');
+var frame=document.getElementById('resume-iframe');
+var title=document.getElementById('viewer-title');
+title.textContent=(styleNames[s]||'简历')+'风格预览';
+frame.src='demo_preview_'+s+'.html?embed=1&v='+Date.now();
+setViewerMode('resume');
+setActiveViewerTheme(s);
+document.body.classList.add('viewer-open');
+viewer.style.display='flex';
+requestAnimationFrame(function(){viewer.classList.add('is-open')});
+history.pushState({resumeViewer:true,style:s},'',location.pathname+location.search+'#preview-'+s);
+}
+
+function setActiveViewerTheme(s){
+document.querySelectorAll('.viewer-theme-btn[data-theme]').forEach(function(btn){
+var active=btn.getAttribute('data-theme')===s;
+btn.classList.toggle('active',active);
+btn.setAttribute('aria-pressed',active?'true':'false');
+});
+var comparisonBtn=document.getElementById('viewer-comparison-btn');
+if(comparisonBtn&&s){
+comparisonBtn.classList.remove('active');
+comparisonBtn.setAttribute('aria-pressed','false');
+}
+}
+
+function setViewerMode(mode){
+var viewer=document.getElementById('resume-viewer');
+if(!viewer)return;
+viewer.setAttribute('data-mode',mode);
+document.querySelectorAll('[data-resume-only]').forEach(function(el){el.hidden=mode!=='resume'});
+document.querySelectorAll('[data-comparison-only]').forEach(function(el){el.hidden=mode!=='comparison'});
+var comparisonBtn=document.getElementById('viewer-comparison-btn');
+if(comparisonBtn){
+var active=mode==='comparison';
+comparisonBtn.classList.toggle('active',active);
+comparisonBtn.setAttribute('aria-pressed',active?'true':'false');
+}
+}
+
+function callResume(action){
+var frame=document.getElementById('resume-iframe');
+var win=frame&&frame.contentWindow;
+if(!win)return;
+if(action==='photo'&&win.triggerPhotoUpload)win.triggerPhotoUpload();
+if(action==='section'&&win.addEditableSection)win.addEditableSection();
+if(action==='save'&&win.saveEditedResume)win.saveEditedResume();
+if(action==='print'){
+if(win.printResume)win.printResume();
+else win.print();
+}
+}
+
+function openComparison(event){
+if(event)event.preventDefault();
+lastScrollY=window.scrollY||document.documentElement.scrollTop||0;
+var viewer=document.getElementById('resume-viewer');
+var frame=document.getElementById('resume-iframe');
+var title=document.getElementById('viewer-title');
+selectedStyle='';
+title.textContent='优化对比分析';
+frame.src='demo_comparison.html?embed=1&v='+Date.now();
+setViewerMode('comparison');
+setActiveViewerTheme('');
+document.body.classList.add('viewer-open');
+viewer.style.display='flex';
+requestAnimationFrame(function(){viewer.classList.add('is-open')});
+history.pushState({resumeViewer:true,comparison:true},'',location.pathname+location.search+'#comparison');
+}
+
+function backToHome(fromPopState){
+var viewer=document.getElementById('resume-viewer');
+var frame=document.getElementById('resume-iframe');
+viewer.classList.remove('is-open');
+document.body.classList.remove('viewer-open');
+setTimeout(function(){
+viewer.style.display='none';
+frame.src='about:blank';
+if(lastScrollY)window.scrollTo({top:lastScrollY,behavior:'smooth'});
+},220);
+if(!fromPopState&&history.state&&history.state.resumeViewer)history.back();
+}
+
+window.addEventListener('popstate',function(){
+var viewer=document.getElementById('resume-viewer');
+if(viewer&&viewer.classList.contains('is-open'))backToHome(true);
+});
+
+window.addEventListener('keydown',function(e){
+if(e.key==='Escape'){
+var viewer=document.getElementById('resume-viewer');
+if(viewer&&viewer.classList.contains('is-open'))backToHome();
+}
+});
+
+// Smooth scroll
+document.querySelectorAll('a[href^="#"]').forEach(function(anchor){
+anchor.addEventListener('click',function(e){
+if(e.defaultPrevented)return;
+e.preventDefault();
+var href=this.getAttribute('href');
+if(!href||href==='#'){window.scrollTo({top:0,behavior:'smooth'});return}
+var target=document.querySelector(href);
+if(target)target.scrollIntoView({behavior:'smooth',block:'start'});
+});
+});
+</script>
+<!-- Resume Viewer Section (同页面显示) -->
+<section id="resume-viewer" class="resume-viewer-section" style="display:none">
+  <div class="viewer-toolbar">
+    <button class="back-btn" onclick="backToHome()" aria-label="返回首页">返回首页</button>
+    <div class="viewer-title" id="viewer-title">简历预览</div>
+    <div class="viewer-theme-switcher" aria-label="预览内容切换">
+      <button class="viewer-theme-btn" id="viewer-comparison-btn" onclick="openComparison(event)" aria-pressed="false">对比</button>
+      <button class="viewer-theme-btn active" data-theme="simple" onclick="selectStyle('simple', event)" aria-pressed="true">简约</button>
+      <button class="viewer-theme-btn" data-theme="business" onclick="selectStyle('business', event)" aria-pressed="false">商务</button>
+      <button class="viewer-theme-btn" data-theme="tech" onclick="selectStyle('tech', event)" aria-pressed="false">科技</button>
+      <button class="viewer-theme-btn" data-theme="elegant" onclick="selectStyle('elegant', event)" aria-pressed="false">优雅</button>
+    </div>
+    <div class="viewer-actions">
+      <button data-resume-only onclick="callResume('photo')">补照片</button>
+      <button data-resume-only onclick="callResume('section')">加模块</button>
+      <button data-resume-only onclick="callResume('save')">保存HTML</button>
+      <button data-resume-only onclick="callResume('print')">打印/PDF</button>
+    </div>
+  </div>
+  <iframe id="resume-iframe" class="resume-iframe" title="简历模板预览"></iframe>
+</section>
+
+<style>
+.resume-viewer-section {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2000;
+  background: #070b13;
+  flex-direction: column;
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+  transition: opacity .22s ease, transform .22s ease;
+}
+.resume-viewer-section.is-open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.viewer-toolbar {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  padding: 8px clamp(14px,3vw,28px);
+  background: rgba(8,13,24,.82);
+  border-bottom: 1px solid rgba(255,255,255,.1);
+  backdrop-filter: blur(18px) saturate(150%);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.back-btn {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.1);
+  background: rgba(255,255,255,.07);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform .2s, background .2s, border-color .2s;
+}
+.back-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(255,255,255,.12);
+  border-color: rgba(255,255,255,.18);
+}
+.viewer-title {
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  min-width: 96px;
+}
+.viewer-theme-switcher {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 11px;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.08);
+}
+.viewer-theme-btn {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #aebed2;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .18s ease,color .18s ease,transform .18s ease;
+}
+.viewer-theme-btn:hover {
+  transform: translateY(-1px);
+  color: #fff;
+}
+.viewer-theme-btn.active {
+  color: #06101e;
+  background: linear-gradient(135deg,#38bdf8,#c4b5fd);
+}
+.viewer-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.viewer-actions button {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.1);
+  background: rgba(255,255,255,.075);
+  color: #dbeafe;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .2s;
+}
+.viewer-actions button:last-child {
+  color: #06101e;
+  background: linear-gradient(135deg,#38bdf8,#c4b5fd);
+  border-color: transparent;
+}
+.viewer-actions button:hover {
+  transform: translateY(-1px);
+}
+.resume-iframe {
+  flex: 1;
+  width: 100%;
+  border: none;
+  background: #070b13;
+}
+.style-card.active {
+  border: 2px solid #2997ff;
+  box-shadow: 0 0 20px rgba(41,151,255,.3);
+}
+@media(max-width:760px){
+  .viewer-toolbar{align-items:flex-start}
+  .viewer-theme-switcher{order:10;width:100%;justify-content:space-between}
+  .viewer-theme-btn{flex:1;min-width:0}
+  .viewer-actions{order:11;width:100%;margin-left:0;justify-content:space-between}
+  .viewer-actions button{flex:1;min-width:70px;padding:0 8px}
+}
+</style>
+</body>
+</html>
+
+
+
