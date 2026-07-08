@@ -14,7 +14,6 @@ THEME_NAMES = {"simple": "\u7b80\u7ea6", "business": "\u5546\u52a1", "tech": "\u
 PHOTO_FIELDS = ("photo_b64", "photo", "photo_path", "avatar", "headshot")
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 FORBIDDEN_SECTION_NAMES = {
-    "\u5de5\u4f5c\u7ecf\u5386": "\u5b9e\u4e60\u7ecf\u5386",
     "\u9879\u76ee\u7ecf\u9a8c": "\u9879\u76ee\u7ecf\u5386",
     "\u4e13\u4e1a\u6280\u80fd": "\u6280\u80fd\u7279\u957f",
     "\u8d44\u683c\u8bc1\u4e66": "\u8bc1\u4e66\u8363\u8a89",
@@ -66,7 +65,6 @@ def embed_photo_data(data, json_path):
         fp = _resolve_photo_path(value, json_path)
         if fp:
             result["photo_b64"] = _image_to_data_uri(fp)
-            result["photo_source"] = fp
             return result
     return result
 

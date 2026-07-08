@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Verify the resume optimizer skill workflow and generated preview contract."""
 import argparse
@@ -27,6 +27,9 @@ REQUIRED_PREVIEW_STRINGS = (
     "cacheEditedResume",
     "saveEditedResume",
     "printResume",
+    "resume-action",
+)
+REQUIRED_PROJECT_STRINGS = (
     "项目简介",
     "项目过程",
     "项目成果",
@@ -37,6 +40,7 @@ REQUIRED_INDEX_STRINGS = (
     'iframe id="resume-iframe"',
     "demo_preview_",
     "demo_comparison.html",
+    "postMessage",
 )
 REQUIRED_COMPARISON_STRINGS = (
     "信息缺口与待确认",
@@ -52,7 +56,6 @@ FORBIDDEN_ANYWHERE = (
     'id="insights"',
 )
 FORBIDDEN_SECTION_NAMES = {
-    "工作经历",
     "项目经验",
     "专业技能",
     "资格证书",
@@ -118,7 +121,15 @@ def verify_json_content(root, resume_json, errors):
             add(True, errors, bool(narrative.get("result")), f"experience[{i}].narrative.result is required")
 
 
-def verify_static_files(root, base_name, output_dir, errors):
+def has_project_narrative(root, resume_json):
+    data = load_json(os.path.join(root, resume_json))
+    for item in data.get("experience", []) or []:
+        if isinstance(item, dict) and item.get("section") == "项目经历" and item.get("narrative"):
+            return True
+    return False
+
+
+def verify_static_files(root, base_name, output_dir, errors, require_project_strings=False):
     landing_dir = os.path.join(root, output_dir)
     index_path = os.path.join(landing_dir, "index.html")
     resume_path = os.path.join(landing_dir, "resume.html")
@@ -138,6 +149,9 @@ def verify_static_files(root, base_name, output_dir, errors):
             html = read_text(preview)
             for needle in REQUIRED_PREVIEW_STRINGS:
                 add(True, errors, needle in html, f"{os.path.basename(preview)} missing {needle}")
+            if require_project_strings:
+                for needle in REQUIRED_PROJECT_STRINGS:
+                    add(True, errors, needle in html, f"{os.path.basename(preview)} missing project string {needle}")
             for forbidden in FORBIDDEN_ANYWHERE:
                 add(True, errors, forbidden not in html, f"{os.path.basename(preview)} contains forbidden string {forbidden}")
     comparison = os.path.join(landing_dir, f"{base_name}_comparison.html")
@@ -250,8 +264,9 @@ def main():
     if os.path.isfile(os.path.join(root, resume_json)):
         validate_resume_json(root, resume_json, errors)
         verify_json_content(root, resume_json, errors)
+    require_project_strings = os.path.isfile(os.path.join(root, resume_json)) and has_project_narrative(root, resume_json)
     verify_reference_files(root, errors)
-    verify_static_files(root, args.base_name, args.output_dir, errors)
+    verify_static_files(root, args.base_name, args.output_dir, errors, require_project_strings=require_project_strings)
     verify_no_legacy_artifacts(root, errors)
     if not args.skip_node:
         verify_inline_scripts(root, args.output_dir, args.base_name, errors)
@@ -269,3 +284,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

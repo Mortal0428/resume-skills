@@ -92,7 +92,7 @@
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| section | string | 必须使用 `实习经历`、`项目经历`、`校园经历` 等栏目名 |
+| section | string | 必须使用受源简历支持的栏目名，如 `工作经历`、`实习经历`、`项目经历`、`校园经历` 等 |
 | company | string | 公司名或项目名 |
 | role | string | 职位或角色 |
 | period | string | 时间段 |
@@ -116,7 +116,7 @@
 
 ## 渲染规则
 
-- 栏目顺序固定为：教育背景 -> 实习经历 -> 项目经历 -> 技能特长 -> 证书荣誉 -> 自我评价。
+- 栏目顺序默认优先为：教育背景 -> 工作经历/实习经历 -> 项目经历（仅有证据时） -> 校园经历 -> 技能特长 -> 证书荣誉 -> 自我评价。
 - `experience.section = "实习经历"` 时，默认使用 bullet：`• 子标题：描述`。
 - `experience.section = "项目经历"` 且存在 `narrative` 时，必须渲染为：
   - `• 项目简介：...`
@@ -145,7 +145,7 @@
 | 风格切换 | viewer 工具栏保留 `简约/商务/科技/优雅` 四个按钮，点击后同页切换 iframe |
 | 全文编辑 | `resume.html` 的 `article#resume` 必须有 `contenteditable="true"` |
 | 补照片 | 保留 `input#photo-input`、`triggerPhotoUpload()`、缺照片时的 `补充证件照` 入口 |
-| 加模块 | 保留 `addEditableSection()`，新增 `.r-section` 后可以继续编辑 |
+| 加模块 | 保留 `addEditableSection()`，新增 `.r-section` 后可以继续编辑；若鼠标、点击或选区位于某模块内，应插入到该模块下方，而不是固定追加到末尾 |
 | 删模块 | 每个 `.r-section` 必须由 `addSectionControls()` 添加可见 `.section-delete` 按钮，点击调用 `deleteSection()` |
 | 自动缓存 | 输入、补照片、加模块、删模块后调用 `cacheEditedResume()`，缓存 key 必须按姓名和电话隔离 |
 | 保存导出 | 保留 `saveEditedResume()` 下载当前编辑版 HTML，`printResume()` 导出当前编辑状态 PDF |
@@ -170,9 +170,18 @@
 Agents such as Cursor must treat this file as the only content template authority.
 Generated preview HTML files and root sample files are demo artifacts, not source templates.
 
+## Experience Section Preservation
+
+- Preserve the source resume's experience section type when it is explicit.
+- If the source says `实习经历`, generated JSON must use `experience[].section = "实习经历"`.
+- If the source says `工作经历`, generated JSON must use `experience[].section = "工作经历"`.
+- `校外经历`, `校外工作经历`, `在校工作经历`, internships, part-time work, and employment are experience entries. Do not move them into `项目经历` unless the source explicitly labels them as a project or the user asks to package a real experience as a project.
+- Keep every separate source role as a separate `experience[]` item. Do not merge multiple work, internship, campus, or activity entries into one item.
+- Generate `项目经历` only when the source has an explicit project/project-experience section or project item. If no project evidence exists, omit `项目经历`; do not fabricate a project section to satisfy the template.
+- `项目经历.narrative` is still subject to the STAR/project gate: it requires `intro`, at least three `process` steps, and `result`.
+
 Fail generation when any of these appear as resume section titles or JSON section names:
 
-- `工作经历`
 - `项目经验`
 - `专业技能`
 - `资格证书`
@@ -185,7 +194,6 @@ Fail generation when any of these appear as resume section titles or JSON sectio
 
 Required replacements are:
 
-- `工作经历` -> `实习经历`
 - `项目经验` -> `项目经历`
 - `专业技能` / `岗位技能` / `技术栈` -> `技能特长`
 - `资格证书` / `获奖经历` -> `证书荣誉`

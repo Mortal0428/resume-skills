@@ -197,7 +197,7 @@ def _build_exp(exps):
         sec = item.get("section","经历")
         sections.setdefault(sec,[]).append(item)
     parts = []
-    section_order = ["实习经历", "项目经历", "校园经历", "经历"]
+    section_order = ["工作经历", "实习经历", "项目经历", "校园经历", "经历"]
     ordered_keys = [k for k in section_order if k in sections]
     remaining_keys = [k for k in sections if k not in section_order]
     for sec_name in ordered_keys + remaining_keys:
@@ -855,7 +855,7 @@ def generate_docx_template(data, output_path):
                 add_narrative_item("\u2022 \u5956\u9879\u8363\u8a89\uff1a", honors)
 
     # === Experience sections ===
-    section_order = ["\u5b9e\u4e60\u7ecf\u5386", "\u9879\u76ee\u7ecf\u5386", "\u6821\u56ed\u7ecf\u5386"]
+    section_order = ["\u5de5\u4f5c\u7ecf\u5386", "\u5b9e\u4e60\u7ecf\u5386", "\u9879\u76ee\u7ecf\u5386", "\u6821\u56ed\u7ecf\u5386"]
     all_sections = list(exp_by_section.keys())
     ordered = []
     for s in section_order:
@@ -957,7 +957,6 @@ OPTIONAL_FIELDS = {
 LIST_FIELDS = {"experience": "list", "skills": "list"}
 EDU_FIELDS = {"education": "dict_or_list"}
 FORBIDDEN_SECTION_NAMES = {
-    "\u5de5\u4f5c\u7ecf\u5386": "\u5b9e\u4e60\u7ecf\u5386",
     "\u9879\u76ee\u7ecf\u9a8c": "\u9879\u76ee\u7ecf\u5386",
     "\u4e13\u4e1a\u6280\u80fd": "\u6280\u80fd\u7279\u957f",
     "\u8d44\u683c\u8bc1\u4e66": "\u8bc1\u4e66\u8363\u8a89",
@@ -969,6 +968,7 @@ FORBIDDEN_SECTION_NAMES = {
     "\u83b7\u5956\u7ecf\u5386": "\u8bc1\u4e66\u8363\u8a89",
 }
 ALLOWED_EXPERIENCE_SECTIONS = {
+    "\u5de5\u4f5c\u7ecf\u5386",
     "\u5b9e\u4e60\u7ecf\u5386",
     "\u9879\u76ee\u7ecf\u5386",
     "\u6821\u56ed\u7ecf\u5386",
@@ -1027,7 +1027,7 @@ def validate_json(data):
                     elif section_name and section_name not in ALLOWED_EXPERIENCE_SECTIONS:
                         warnings.append({
                             "field": f"{field}[{i}].section",
-                            "issue": "non-standard section name; target template expects 实习经历/项目经历/校园经历",
+                            "issue": "non-standard section name; target template expects 工作经历/实习经历/项目经历/校园经历",
                             "value": section_name,
                         })
                     # Accept either bullets or narrative

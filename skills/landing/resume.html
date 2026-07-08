@@ -460,7 +460,9 @@ html.embed-mode .resume{animation:fadeLift .35s cubic-bezier(.2,.8,.2,1) both}
 var embedMode=location.search.indexOf('embed=1')!==-1;
 if(embedMode)document.documentElement.classList.add('embed-mode');
 var EDIT_CACHE_KEY='resume-edited-html';
+var EDIT_CACHE_VERSION='2026-07-08-work-section-v2';
 var editCacheKey=EDIT_CACHE_KEY;
+var activeInsertSection=null;
 function setTheme(t){
   document.body.className='theme-'+t;
   document.querySelectorAll('.theme-btn').forEach(b=>{
@@ -505,6 +507,9 @@ function cacheEditedResume(){
 function addSectionControls(){
   document.querySelectorAll('.section-delete').forEach(b=>b.remove());
   document.querySelectorAll('#resume .r-section').forEach(section=>{
+    section.addEventListener('pointerenter',()=>{activeInsertSection=section});
+    section.addEventListener('focusin',()=>{activeInsertSection=section});
+    section.addEventListener('mousedown',()=>{activeInsertSection=section});
     const btn=document.createElement('button');
     btn.type='button';
     btn.className='section-delete no-print';
@@ -518,6 +523,21 @@ function addSectionControls(){
     });
     section.appendChild(btn);
   });
+}
+function selectionSection(){
+  const sel=window.getSelection&&window.getSelection();
+  if(!sel||!sel.rangeCount)return null;
+  let node=sel.anchorNode;
+  if(node&&node.nodeType===3)node=node.parentElement;
+  return node&&node.closest?node.closest('#resume .r-section'):null;
+}
+function insertionSection(){
+  const r=document.getElementById('resume');
+  const fromSelection=selectionSection();
+  if(fromSelection)return fromSelection;
+  if(activeInsertSection&&r&&r.contains(activeInsertSection))return activeInsertSection;
+  const sections=document.querySelectorAll('#resume .r-section');
+  return sections.length?sections[sections.length-1]:null;
 }
 function deleteSection(btn){
   const section=btn&&btn.closest('.r-section');
@@ -570,7 +590,10 @@ function addEditableSection(){
   const section=document.createElement('div');
   section.className='r-section';
   section.innerHTML='<div class="r-section-title">新增模块</div><div class="r-skill"><strong>标题：</strong>点击这里输入内容</div>';
-  r.appendChild(section);
+  const anchor=insertionSection();
+  if(anchor&&anchor.parentNode===r)anchor.insertAdjacentElement('afterend',section);
+  else r.appendChild(section);
+  activeInsertSection=section;
   addSectionControls();
   cacheEditedResume();
   section.scrollIntoView({behavior:'smooth',block:'center'});
@@ -591,9 +614,20 @@ function saveEditedResume(){
   showToast('已保存 HTML');
 }
 function printResume(){window.print()}
+function handleResumeAction(action){
+  if(action==='photo')triggerPhotoUpload();
+  if(action==='section')addEditableSection();
+  if(action==='save')saveEditedResume();
+  if(action==='print')printResume();
+}
+window.addEventListener('message',function(event){
+  const data=event.data||{};
+  if(data.type!=='resume-action')return;
+  handleResumeAction(data.action);
+});
 function render(d){
   const r=document.getElementById('resume');
-  editCacheKey=EDIT_CACHE_KEY+':'+encodeURIComponent((d.name||'resume')+'|'+(d.phone||''));
+  editCacheKey=EDIT_CACHE_KEY+':'+EDIT_CACHE_VERSION+':'+encodeURIComponent((d.name||'resume')+'|'+(d.phone||''));
   let h='';
   h+='<div class="r-header"><div class="r-header-left">';
   h+='<div class="r-name">'+esc(d.name)+'</div>';
@@ -630,7 +664,7 @@ function render(d){
       if(!groups[sec])groups[sec]=[];
       groups[sec].push(e);
     });
-    const order=['实习经历','项目经历','校园经历','经历'];
+    const order=['工作经历','实习经历','项目经历','校园经历','经历'];
     Object.keys(groups).forEach(k=>{if(!order.includes(k))order.push(k)});
     order.forEach(sec=>{
       const list=groups[sec];

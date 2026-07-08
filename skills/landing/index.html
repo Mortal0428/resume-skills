@@ -329,12 +329,20 @@ function callResume(action){
 var frame=document.getElementById('resume-iframe');
 var win=frame&&frame.contentWindow;
 if(!win)return;
-if(action==='photo'&&win.triggerPhotoUpload)win.triggerPhotoUpload();
-if(action==='section'&&win.addEditableSection)win.addEditableSection();
-if(action==='save'&&win.saveEditedResume)win.saveEditedResume();
+var sent=false;
+try{
+if(action==='photo'&&win.triggerPhotoUpload){win.triggerPhotoUpload();sent=true}
+if(action==='section'&&win.addEditableSection){win.addEditableSection();sent=true}
+if(action==='save'&&win.saveEditedResume){win.saveEditedResume();sent=true}
 if(action==='print'){
-if(win.printResume)win.printResume();
-else win.print();
+if(win.printResume){win.printResume();sent=true}
+else if(win.print){win.print();sent=true}
+}
+}catch(e){
+sent=false;
+}
+if(!sent&&win.postMessage){
+win.postMessage({type:'resume-action',action:action},'*');
 }
 }
 

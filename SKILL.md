@@ -101,7 +101,10 @@ This skill has two layers: content optimization and preview generation. Do not s
 
 8. **Assemble target-template JSON**
    - Use the required fields and section names from `references/template-schema.md`.
-   - Keep section names as `教育背景`, `实习经历`, `项目经历`, `技能特长`, `证书荣誉`, `自我评价`.
+   - Preserve the user's original experience module type when it is clear: if the source says `实习经历`, keep `实习经历`; if it says `工作经历`, keep `工作经历`.
+   - Treat `校外经历`, `校外工作经历`, `在校工作经历`, internships, part-time roles, and formal employment as experience sections, not as `项目经历`, unless the source explicitly labels them as a project or provides project-style scope/deliverables.
+   - Do not merge separate experience entries. If the source has multiple work/internship/campus roles, keep each role as a separate `experience[]` item with its own period, role, evidence, and bullets.
+   - Generate `项目经历` only when the source explicitly has a project section/project item, or when the user asks to package a real experience as a project. If no project evidence exists, omit `项目经历` instead of fabricating one.
    - For `项目经历.narrative`, require `intro`, at least 3 `process` steps, and `result`.
    - Optional analysis-only fields are allowed: `missing_info`, `evidence_notes`, and `optimization_notes`. They must be shown only in the comparison page and must not appear in the resume body.
 
@@ -120,7 +123,7 @@ These rules are mandatory for Codex, Cursor, or any other agent using this folde
 4. Do not show `生成后优化建议` or `section#insights` above the resume page. Suggestions and before/after analysis must live only in `comparison.html` / `*_comparison.html`.
 5. Do not open preview templates in new tabs from the landing workflow. The landing page must switch templates and comparison content in the same viewer iframe.
 6. Do not invent photos, companies, certificates, tools, dates, or quantified results. Missing photos must render a user action to add a photo, not a fake image.
-7. Do not use old section titles. `工作经历`, `项目经验`, `专业技能`, `资格证书`, `岗位技能`, `技术栈`, `开源贡献`, `个人简介`, `作品集`, and `获奖经历` are forbidden in generated resume content unless the user explicitly asks for a different template. Use the target template section names: `教育背景`, `实习经历`, `项目经历`, `技能特长`, `证书荣誉`, `自我评价`.
+7. Do not use old section titles. `项目经验`, `专业技能`, `资格证书`, `岗位技能`, `技术栈`, `开源贡献`, `个人简介`, `作品集`, and `获奖经历` are forbidden in generated resume content unless the user explicitly asks for a different template. `工作经历` is allowed when the source resume uses it. Use the target template section names: `教育背景`, `工作经历` or `实习经历` as supported by the source, `项目经历` only when supported, `技能特长`, `证书荣誉`, `自我评价`.
 8. Do not infer content from bundled sample/demo files. `examples/*`, `output/*`, `skills/landing/*preview*.html`, and `skills/landing/*comparison*.html` are generated/demo artifacts only. They are not the content template and must not be copied into a user's resume.
 9. Do not block first-version generation only because optional evidence is missing. Generate from known facts, then put unresolved questions into the comparison page via `missing_info`, `evidence_notes`, or `optimization_notes`.
 10. Do not skip validation. Run `python scripts/generate_resume.py validate <resume.json>` before preview generation. After changes, run Python compilation, regenerate previews, and run `python scripts/verify_skill.py --resume-json <resume.json> --base-name <base-name>`.
@@ -132,7 +135,7 @@ Treat `references/template-schema.md` as the source of truth. `references/origin
 
 Generation must fail instead of silently producing output when:
 
-- Any experience item uses `section` equal to `工作经历` or `项目经验`.
+- Any experience item uses `section` equal to `项目经验`.
 - The output uses `专业技能`, `资格证书`, `岗位技能`, `技术栈`, `开源贡献`, `个人简介`, `作品集`, or `获奖经历` as resume section titles.
 - A `项目经历` item with `narrative` does not include `intro`, at least 3 `process` steps, and `result`.
 - Project narrative labels are not rendered exactly as `项目简介：`, `项目过程：`, `①步骤：`, `②步骤：`, `③步骤：`, and `项目成果：`.
@@ -167,7 +170,7 @@ When another agent updates or regenerates the landing preview, preserve this con
 - The viewer toolbar must include an entry that opens `demo_comparison.html` in the same iframe for optimization analysis.
 - `skills/landing/resume.html` owns resume editing. `article#resume` must be editable with `contenteditable="true"` and all rendered resume text must remain editable after static preview generation.
 - Missing photos must render a browser-side `补充证件照` action, not a fake placeholder image. The action must use `input#photo-input` and `triggerPhotoUpload()`.
-- Module insertion must use `addEditableSection()` and create an editable `.r-section`.
+- Module insertion must use `addEditableSection()` and create an editable `.r-section`. When the user has hovered, clicked, or placed the cursor inside an existing module, the new module should be inserted immediately below that active module instead of always being appended to the end.
 - Every `.r-section` must receive a visible `.section-delete` button via `addSectionControls()`. Deleting a module must call `deleteSection()`.
 - Edits must be cached with `cacheEditedResume()` using a key derived from name and phone, so switching or refreshing does not immediately lose the user's edits and different resumes do not share stale edits.
 - Saving must call `saveEditedResume()` and download the current edited HTML. Printing must export the current edited state.
@@ -219,7 +222,7 @@ For generated HTML, verify all embedded scripts parse and then open the pages in
 - Resume preview pages allow direct text editing, photo upload, module insertion, module deletion, local edit caching, edited HTML saving, and PDF export.
 - Static preview pages retain `contenteditable="true"`, `section-delete`, `triggerPhotoUpload`, `addEditableSection`, `saveEditedResume`, and `cacheEditedResume`.
 - Static preview pages do not contain `id="insights"`.
-- The generated resume includes `教育背景 / 实习经历 / 项目经历 / 技能特长 / 证书荣誉 / 自我评价`.
+- The generated resume includes `教育背景`, source-supported `工作经历` or `实习经历`, optional `项目经历` when evidence exists, `技能特长`, `证书荣誉`, and `自我评价`.
 - Project experience includes `项目简介 / 项目过程 / ①步骤 / ②步骤 / ③步骤 / 项目成果`.
 - The comparison page reports missing photo or uncertain fields when applicable.
 - If a source photo exists, it is embedded and visible in the resume header; if no source photo exists, no fake photo is shown and the preview offers a browser-side `补照片` action.
